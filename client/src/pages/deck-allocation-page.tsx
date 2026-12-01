@@ -1,4 +1,4 @@
-import { AppShell } from '@/layouts/app-shell'
+import { AppPage } from '@/layouts/app-page'
 import { VesselSelect } from '@/components/molecules/vessel-select'
 import { StatCard } from '@/components/molecules/stat-card'
 import { DeckOverviewHero } from '@/components/organisms/deck-overview-hero'
@@ -7,6 +7,7 @@ import { CardHeader } from '@/components/molecules/card-header'
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
 import { useState, useEffect } from 'react'
+import { useNavigate } from 'react-router-dom'
 
 const vesselOptions = [
   { value: '1', label: 'MV Trans Asia 1' },
@@ -53,6 +54,7 @@ const mockData: Record<string, any> = {
 }
 
 export function DeckAllocationPage() {
+  const navigate = useNavigate()
   const [selectedVesselId, setSelectedVesselId] = useState('1')
   const [loading, setLoading] = useState(false)
   const [data, setData] = useState(mockData['1'])
@@ -70,15 +72,7 @@ export function DeckAllocationPage() {
   const usedPercentage = Math.round((usedSpace / data.totalSpace) * 100)
 
   return (
-    <AppShell
-      role="STAFF"
-      activeRoute="/deck-allocation"
-      userName="Admin User"
-      onNavigate={(route) => window.location.pathname = route}
-      onLogout={() => console.log('Logout')}
-      onNotificationClick={() => console.log('Notifications')}
-      unreadNotifications={3}
-    >
+    <AppPage>
       <div className="space-y-4">
         {/* Top Row: Vessel Select + Summary Stats */}
         <div className="flex flex-col lg:flex-row gap-4">
@@ -142,7 +136,7 @@ export function DeckAllocationPage() {
             title="ALLOCATED CARGO"
             className="px-0 py-2"
             action={
-              <Button variant="ghost" size="sm" className="text-gold-link font-semibold">
+              <Button variant="ghost" size="sm" className="text-gold-link font-semibold" onClick={() => navigate('/waybills')}>
                 View all
                 <Icon name="ChevronRight" size="sm" className="ml-1" aria-hidden="true" />
               </Button>
@@ -151,7 +145,7 @@ export function DeckAllocationPage() {
           <AllocatedCargoTable
             allocations={data.allocations}
             loading={loading}
-            onWaybillClick={(waybillNo) => console.log('Waybill:', waybillNo)}
+            onWaybillClick={(waybillNo) => navigate(`/waybills?search=${encodeURIComponent(waybillNo)}`)}
             pagination={{
               currentPage: 1,
               totalPages: 1,
@@ -160,6 +154,6 @@ export function DeckAllocationPage() {
           />
         </div>
       </div>
-    </AppShell>
+    </AppPage>
   )
 }

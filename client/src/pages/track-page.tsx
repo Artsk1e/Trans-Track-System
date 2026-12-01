@@ -5,22 +5,24 @@ import { TrackForm } from '@/components/molecules/track-form'
 import { VesselScheduleTable } from '@/components/organisms/vessel-schedule-table'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useState } from 'react'
-
-const mockSchedules = [
-  { vessel: 'MV Trans Asia 1', departure: '12/08/2026 14:30', status: 'On schedule' as const },
-  { vessel: 'MV Trans Asia 2', departure: '12/08/2026 18:00', status: 'Delayed' as const },
-  { vessel: 'MV Trans Asia 3', departure: '12/09/2026 08:00', status: 'In transit' as const },
-  { vessel: 'MV Trans Asia 4', departure: '12/09/2026 12:00', status: 'On schedule' as const },
-  { vessel: 'MV Trans Asia 5', departure: '12/09/2026 16:00', status: 'On schedule' as const },
-]
+import { vesselSchedules, waybills } from '@/lib/mock-data'
+import { getTrackingEvents, normalizeWaybillNo, type TrackingEvent } from '@/lib/waybill-utils'
 
 interface TrackResult {
   found: boolean
-  waybill?: string
+  waybill: string
   vessel?: string
   departure?: string
   status?: string
-  timeline?: Array<{ event: string; time: string; status?: string }>
+  remarks?: string
+  timeline?: TrackingEvent[]
+}
+
+const statusChipStyles: Record<string, string> = {
+  'On schedule': 'bg-success-bg text-success-text',
+  'Delayed': 'bg-warning text-white',
+  'In transit': 'bg-info text-white',
+  'Pending': 'bg-page text-slate',
 }
 
 export function TrackPage() {
@@ -30,34 +32,38 @@ export function TrackPage() {
 
   const [waybillValue, setWaybillValue] = useState('')
   const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
   const [trackResult, setTrackResult] = useState<TrackResult | null>(null)
 
   const handleTrack = () => {
-    if (!waybillValue.trim()) return
+    const query = normalizeWaybillNo(waybillValue)
+    if (!query) {
+      setError('Enter a waybill number.')
+      setTrackResult(null)
+      return
+    }
+    setError('')
     setLoading(true)
     setTrackResult(null)
 
     setTimeout(() => {
+      // TODO(backend): replace with a public tracking request, e.g. GET /api/track/:waybillNo
+      const waybill = waybills.find((w) => w.waybillNo === query)
+      setTrackResult(
+        waybill
+          ? {
+              found: true,
+              waybill: waybill.waybillNo,
+              vessel: waybill.vessel,
+              departure: waybill.departure,
+              status: waybill.status,
+              remarks: waybill.remarks,
+              timeline: getTrackingEvents(waybill),
+            }
+          : { found: false, waybill: query }
+      )
       setLoading(false)
-      const found = Math.random() > 0.3 // 70% chance of finding
-      if (found) {
-        setTrackResult({
-          found: true,
-          waybill: waybillValue,
-          vessel: 'MV Trans Asia 1',
-          departure: '12/08/2026 14:30',
-          status: 'On schedule',
-          timeline: [
-            { event: 'Booking confirmed', time: '10/12/2026 09:00' },
-            { event: 'Documents processed', time: '10/12/2026 12:00' },
-            { event: 'Cargo ready for loading', time: '11/12/2026 08:00' },
-            { event: 'Loading completed', time: '11/12/2026 14:30', status: 'On schedule' },
-          ]
-        })
-      } else {
-        setTrackResult({ found: false, waybill: waybillValue })
-      }
-    }, 1000)
+    }, 600)
   }
 
   const handleTabChange = (tab: 'home' | 'schedule') => {
@@ -116,7 +122,7 @@ export function TrackPage() {
       <h3 className="text-h3 mb-4 flex items-center gap-2">
         <span className="text-success-text font-bold">Shipment Found</span>
       </h3>
-      
+
       {/* Key Info */}
       <div className="mb-4 space-y-2">
         <p className="text-sm text-textMuted">Waybill: <span className="font-medium">{trackResult?.waybill}</span></p>
@@ -129,6 +135,9 @@ export function TrackPage() {
         <p className="text-sm text-textMuted">
           Current Status: <span className="font-medium text-success-text">{trackResult?.status}</span>
         </p>
+        {trackResult?.remarks && (
+          <p className="text-sm font-medium text-warning">{trackResult.remarks}</p>
+        )}
       </div>
 
       {/* Timeline */}
@@ -137,16 +146,16 @@ export function TrackPage() {
           <div key={index} className="relative">
             <div className="absolute -left-[-10px] top-1">
               <div className="w-4 h-4 rounded-full bg-gold-line flex items-center justify-center">
-                <div className={`w-2 h-2 rounded-full ${event.status === 'On schedule' ? 'bg-success-bg' : 'bg-textMuted'}`}></div>
+                <div className={`w-2 h-2 rounded-full ${event.done ? (event.status === 'Delayed' ? 'bg-warning' : 'bg-success-bg') : 'bg-textMuted/40'}`}></div>
               </div>
             </div>
             <div className="flex justify-between items-start">
               <div>
-                <p className="text-sm font-medium text-heading">{event.event}</p>
+                <p className={`text-sm font-medium ${event.done ? 'text-heading' : 'text-textMuted'}`}>{event.event}</p>
                 <p className="text-xs text-textMuted">{event.time}</p>
               </div>
               {event.status && (
-                <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-success-bg text-success-text">
+                <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${statusChipStyles[event.status] ?? statusChipStyles.Pending}`}>
                   {event.status}
                 </span>
               )}
@@ -160,8 +169,8 @@ export function TrackPage() {
   return (
     <AuthShell backHref="/">
       <div className="w-full max-w-[719px]">
-        <PublicNav 
-          activeTab={isScheduleRoute ? 'schedule' : 'home'} 
+        <PublicNav
+          activeTab={isScheduleRoute ? 'schedule' : 'home'}
           onTabChange={handleTabChange}
         />
 
@@ -175,20 +184,26 @@ export function TrackPage() {
             onChange={setWaybillValue}
             onSubmit={handleTrack}
             loading={loading}
+            error={error}
           />
+
+          {import.meta.env.DEV && (
+            <p className="mt-3 text-sm text-white/60">Demo numbers: WB-2026-001 to WB-2026-014</p>
+          )}
 
           {/* Track result states */}
           {loading && !trackResult && renderLoadingSkeleton()}
-          
+
           {trackResult && !loading && trackResult.found && renderFoundTimeline()}
-          
+
           {trackResult && !loading && !trackResult.found && renderNotFound()}
         </AuthCard>
 
         <div className="mt-6 card-base">
           <VesselScheduleTable
-            schedules={mockSchedules}
+            schedules={vesselSchedules.slice(0, 5)}
             loading={loading}
+            onViewAll={() => navigate('/schedule')}
           />
         </div>
       </div>

@@ -1,4 +1,5 @@
 import { Routes, Route, Navigate } from 'react-router-dom'
+import { ProtectedRoute } from '@/layouts/protected-route'
 import { LoginPage } from '@/pages/login-page'
 import { WaybillsPage } from '@/pages/waybills-page'
 import { DashboardPage } from '@/pages/dashboard-page'
@@ -9,12 +10,22 @@ import { SchedulePage } from '@/pages/schedule-page'
 function App() {
   return (
     <Routes>
+      {/* Public pages */}
       <Route path="/login" element={<LoginPage />} />
-      <Route path="/waybills" element={<WaybillsPage />} />
-      <Route path="/dashboard" element={<DashboardPage />} />
-      <Route path="/deck-allocation" element={<DeckAllocationPage />} />
       <Route path="/track" element={<TrackPage />} />
       <Route path="/schedule" element={<SchedulePage />} />
+
+      {/* Staff only */}
+      <Route element={<ProtectedRoute allowedRoles={['STAFF']} />}>
+        <Route path="/waybills" element={<WaybillsPage />} />
+        <Route path="/deck-allocation" element={<DeckAllocationPage />} />
+      </Route>
+
+      {/* Executive only */}
+      <Route element={<ProtectedRoute allowedRoles={['EXEC']} />}>
+        <Route path="/dashboard" element={<DashboardPage />} />
+      </Route>
+
       {/* Root route shows login page */}
       <Route path="/" element={<LoginPage />} />
       <Route path="*" element={<Navigate to="/" replace />} />
