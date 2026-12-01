@@ -1,10 +1,12 @@
-import { AppShell } from '@/layouts/app-shell'
+import { AppPage } from '@/layouts/app-page'
 import { StatCard } from '@/components/molecules/stat-card'
 import { DonutChart } from '@/components/organisms/donut-chart'
 import { ReportHistoryTable } from '@/components/organisms/report-history-table'
 import { CardHeader } from '@/components/molecules/card-header'
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
+import { downloadTextFile } from '@/lib/waybill-utils'
+import { useState } from 'react'
 
 const mockStats = [
   { icon: 'Truck', label: 'Total Shipments', value: 248 },
@@ -20,23 +22,25 @@ const mockReports = [
   { reportId: 'Rep-001', date: '08/12/2026', downloadUrl: '#' },
   { reportId: 'Rep-002', date: '08/12/2026', downloadUrl: '#' },
   { reportId: 'Rep-003', date: '08/12/2026', downloadUrl: '#' },
+  { reportId: 'Rep-004', date: '08/05/2026', downloadUrl: '#' },
+  { reportId: 'Rep-005', date: '07/29/2026', downloadUrl: '#' },
+  { reportId: 'Rep-006', date: '07/22/2026', downloadUrl: '#' },
 ]
 
 export function DashboardPage() {
-  const handleDownload = (report: { reportId: string; downloadUrl: string }) => {
-    console.log('Download:', report.downloadUrl)
+  const [showAllReports, setShowAllReports] = useState(false)
+
+  // TODO(backend): replace with the real report file, e.g. GET /api/reports/:id/download
+  const handleDownload = (report: { reportId: string; date?: string; downloadUrl: string }) => {
+    const csv = [
+      'Report ID,Date,Total shipments,On time,Delayed,In transit',
+      `${report.reportId},${report.date ?? ''},${mockTotal},${mockDonutData.onTime},${mockDonutData.delayed},${mockDonutData.inTransit}`,
+    ].join('\n')
+    downloadTextFile(`${report.reportId}.csv`, csv)
   }
 
   return (
-    <AppShell
-      role="EXEC"
-      activeRoute="/dashboard"
-      userName="Jane Smith"
-      onNavigate={(route) => console.log('Navigate to:', route)}
-      onLogout={() => console.log('Logout')}
-      onNotificationClick={() => console.log('Notifications')}
-      unreadNotifications={1}
-    >
+    <AppPage>
       {/* Top KPI Card Section */}
       <div className="card-base p-6 mb-6">
         <CardHeader icon="TrendingUp" title="Today's Shipment Status" className="px-0 pt-0 pb-6" />
@@ -62,19 +66,19 @@ export function DashboardPage() {
             title="Shipment Status History"
             className="px-0 pt-0 pb-6"
             action={
-              <Button variant="ghost" size="sm" className="text-navy font-semibold hover:underline" onClick={() => console.log('View all')}>
-                View all
+              <Button variant="ghost" size="sm" className="text-navy font-semibold hover:underline" onClick={() => setShowAllReports((value) => !value)}>
+                {showAllReports ? 'Show less' : 'View all'}
                 <Icon name="ChevronRight" size="sm" className="ml-1" aria-hidden="true" />
               </Button>
             }
           />
           <ReportHistoryTable
-            reports={mockReports}
+            reports={showAllReports ? mockReports : mockReports.slice(0, 3)}
             loading={false}
             onDownload={handleDownload}
           />
         </div>
       </div>
-    </AppShell>
+    </AppPage>
   )
 }

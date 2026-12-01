@@ -3,26 +3,25 @@ import { AuthCard } from '@/components/organisms/auth-card'
 import { TextInput } from '@/components/ui/text-input'
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
-import { useState, type FormEvent, type KeyboardEvent } from 'react'
+import { HOME_BY_ROLE } from '@/layouts/protected-route'
+import { useAuth, getFrontendRole } from '@/contexts/auth-context'
+import { useState, type FormEvent } from 'react'
+import { Navigate, useNavigate } from 'react-router-dom'
 import axios from 'axios'
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api'
-
-type BackendRole = 'GATE_CLERK' | 'EXECUTIVE' | 'ADMIN'
-type FrontendRole = 'STAFF' | 'EXEC'
-
-// Maps backend roles to frontend roles
-const mapRole = (backendRole: BackendRole): FrontendRole => {
-  return (backendRole === 'EXECUTIVE' || backendRole === 'ADMIN') ? 'EXEC' : 'STAFF'
-}
-
 export function LoginPage() {
+  const { user, login } = useAuth()
+  const navigate = useNavigate()
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
 
+  // Already logged in: go straight to the right home page.
+  if (user) return <Navigate to={HOME_BY_ROLE[getFrontendRole(user.role)]} replace />
+
+  // Pressing Enter submits the form on its own, so no extra key handler is needed.
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
     setError('')
@@ -35,39 +34,18 @@ export function LoginPage() {
     setLoading(true)
 
     try {
-      const response = await axios.post<{ success: boolean; message: string; token: string; user: { role: BackendRole } }>(`${API_BASE_URL}/auth/login`, {
-        username: username.trim(),
-        password
-      })
-
-      if (response.data.success) {
-        const { token, user } = response.data
-        localStorage.setItem('auth_token', token)
-
-        // Map backend role to frontend role for redirect
-        const frontendRole = mapRole(user.role)
-        if (frontendRole === 'EXEC') {
-          window.location.href = '/dashboard'
-        } else {
-          window.location.href = '/waybills'
-        }
-      } else {
-        setError(response.data.message || 'Login failed')
-      }
-    } catch (err: any) {
+      const result = await login(username.trim(), password)
+      navigate(HOME_BY_ROLE[result.frontendRole], { replace: true })
+    } catch (err: unknown) {
       if (axios.isAxiosError(err) && err.response?.data?.message) {
         setError(err.response.data.message)
+      } else if (axios.isAxiosError(err) && !err.response) {
+        setError('Cannot reach the server. Check that the backend is running.')
       } else {
         setError('Invalid credentials. Please try again.')
       }
     } finally {
       setLoading(false)
-    }
-  }
-
-  const handleKeyDown = (e: KeyboardEvent) => {
-    if (e.key === 'Enter' && !loading) {
-      handleSubmit(e as FormEvent)
     }
   }
 
@@ -83,7 +61,7 @@ export function LoginPage() {
           </div>
         }
       >
-        <form onSubmit={handleSubmit} className="space-y-5" onKeyDown={handleKeyDown}>
+        <form onSubmit={handleSubmit} className="space-y-5">
           <TextInput
             label="Username"
             variant="auth"
@@ -91,9 +69,7 @@ export function LoginPage() {
             onChange={(e) => setUsername(e.target.value)}
             placeholder="Enter Staff User Name"
             autoComplete="username"
-            error={error}
             disabled={loading}
-            onKeyDown={handleKeyDown}
           />
 
           <TextInput
@@ -105,7 +81,6 @@ export function LoginPage() {
             placeholder="Enter Password"
             autoComplete="current-password"
             disabled={loading}
-            onKeyDown={handleKeyDown}
           >
             <button
               type="button"
@@ -120,6 +95,12 @@ export function LoginPage() {
           <p className="text-sm text-white/60 text-center">
             Forgot password? Contact administrator
           </p>
+
+          {import.meta.env.VITE_DEMO_MODE === 'true' && (
+            <p className="text-sm text-white/60 text-center">
+              Demo mode: staff / staff123 or exec / exec123
+            </p>
+          )}
 
           {error && (
             <div className="p-3 bg-error/20 border border-error rounded-[var(--radius-control)] text-sm text-error" role="alert">

@@ -12,6 +12,7 @@ export interface AppShellProps {
   onNavigate: (route: string) => void
   onLogout: () => void
   onNotificationClick?: () => void
+  onProfileClick?: () => void
   unreadNotifications?: number
 }
 
@@ -23,6 +24,7 @@ export function AppShell({
   onNavigate,
   onLogout,
   onNotificationClick,
+  onProfileClick,
   unreadNotifications = 0,
 }: AppShellProps) {
   const [sidebarOpen, setSidebarOpen] = useState(false)
@@ -45,6 +47,8 @@ export function AppShell({
           userName={userName}
           unreadNotifications={unreadNotifications}
           onNotificationClick={onNotificationClick}
+          onProfileClick={onProfileClick}
+          onLogout={onLogout}
         />
 
         <main className="flex-1 pt-0 lg:pt-0 pb-8">
