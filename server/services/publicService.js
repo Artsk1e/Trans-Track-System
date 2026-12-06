@@ -1,4 +1,5 @@
 const pool = require('../db');
+const DriverLocationPing = require('../models/DriverLocationPing');
 
 // Service for public (no-auth) tracking — exposes minimal waybill info
 const PublicService = {
@@ -38,6 +39,32 @@ const PublicService = {
     );
 
     return { ...result.rows[0], status_history: history.rows };
+  },
+
+  // Driver tracking-link payload behind an expiring gate-check-in token
+  async getTrackingInfo(arrival) {
+    const info = await pool.query(
+      `SELECT w.waybill_id, ws.status_name AS status, v.voyage_number,
+              ves.vessel_name, p1.port_name AS origin_port, p2.port_name AS destination_port,
+              v.departure AS etd, v.estimated_arrival AS eta
+       FROM waybills w
+       JOIN waybill_statuses ws ON w.current_status_id = ws.status_id
+       JOIN voyages v ON w.voyage_id = v.voyage_id
+       JOIN vessels ves ON v.vessel_id = ves.vessel_id
+       JOIN ports p1 ON v.origin_port_id = p1.port_id
+       JOIN ports p2 ON v.destination_port_id = p2.port_id
+       WHERE w.waybill_id = $1`,
+      [arrival.waybill_id]
+    );
+
+    const lastPing = await DriverLocationPing.latestForArrival(arrival.arrival_id);
+
+    return {
+      arrival_id: arrival.arrival_id,
+      token_valid_until: arrival.token_expires_at,
+      waybill: info.rows[0] || null,
+      last_ping: lastPing || null
+    };
   }
 };
 
