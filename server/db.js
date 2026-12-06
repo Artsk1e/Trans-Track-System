@@ -25,7 +25,7 @@ pool.withTransaction = async (fn) => {
     await client.query('COMMIT');
     return result;
   } catch (err) {
-    await client.query('ROLLBACK');
+    try { await client.query('ROLLBACK'); } catch { /* connection already dead; keep original error */ }
     throw err;
   } finally {
     client.release();
