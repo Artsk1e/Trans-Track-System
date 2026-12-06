@@ -9,8 +9,8 @@ const router = express.Router();
 const JWT_SECRET = process.env.JWT_SECRET || 'super_secret_jwt_key_trans_track';
 
 // @route   POST /api/auth/register
-// @desc    Register a new user (Admin / Restricted utility)
-// @access  Public / Protected
+// @desc    Register a new user (ADMIN only — bootstrap users come from schema seeds)
+// @access  Private (ADMIN)
 router.post(
   '/register',
   authenticateToken,
