@@ -6,50 +6,63 @@ import { CardHeader } from '@/components/molecules/card-header'
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
 import { downloadTextFile } from '@/lib/waybill-utils'
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
+import axios from 'axios'
 
-const mockStats = [
-  { icon: 'Truck', label: 'Total Shipments', value: 248 },
-  { icon: 'CheckCircle', label: 'On Time', value: '92.7%' },
-  { icon: 'Package', label: 'Total Cargo', value: '12,800 Tons' },
-  { icon: 'Clock', label: 'Delayed', value: '7.3%' },
-]
-
-const mockDonutData = { onTime: 230, delayed: 18, inTransit: 0 }
-const mockTotal = 248
-
-const mockReports = [
-  { reportId: 'Rep-001', date: '08/12/2026', downloadUrl: '#' },
-  { reportId: 'Rep-002', date: '08/12/2026', downloadUrl: '#' },
-  { reportId: 'Rep-003', date: '08/12/2026', downloadUrl: '#' },
-  { reportId: 'Rep-004', date: '08/05/2026', downloadUrl: '#' },
-  { reportId: 'Rep-005', date: '07/29/2026', downloadUrl: '#' },
-  { reportId: 'Rep-006', date: '07/22/2026', downloadUrl: '#' },
-]
+interface ExecutiveSummary {
+  voyage_number: string
+  vessel_name: string
+  total_bookings: number
+  total_revenue: number
+  total_deck_usage: number
+  voyage_status: string
+}
 
 export function DashboardPage() {
   const [showAllReports, setShowAllReports] = useState(false)
+  const [data, setData] = useState<ExecutiveSummary[]>([])
+  const [loading, setLoading] = useState(true)
 
-  // TODO(backend): replace with the real report file, e.g. GET /api/reports/:id/download
-  const handleDownload = (report: { reportId: string; date?: string; downloadUrl: string }) => {
-    const csv = [
-      'Report ID,Date,Total shipments,On time,Delayed,In transit',
-      `${report.reportId},${report.date ?? ''},${mockTotal},${mockDonutData.onTime},${mockDonutData.delayed},${mockDonutData.inTransit}`,
-    ].join('\n')
-    downloadTextFile(`${report.reportId}.csv`, csv)
-  }
+  useEffect(() => {
+    const fetchMetrics = async () => {
+      try {
+        const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api'
+        const res = await axios.get(`${API_BASE_URL}/executive/summary`, {
+          headers: { Authorization: `Bearer ${localStorage.getItem('auth_token')}` }
+        })
+        setData(res.data)
+      } catch (err) {
+        console.error('Failed to fetch dashboard metrics:', err)
+      } finally {
+        setLoading(false)
+      }
+    }
+    fetchMetrics()
+  }, [])
+
+  // Calculate top-level stats from real voyage data
+  const totalBookings = data.reduce((acc, v) => acc + Number(v.total_bookings), 0)
+  const totalRevenue = data.reduce((acc, v) => acc + Number(v.total_revenue), 0)
+
+  const stats = [
+    { icon: 'Truck', label: 'Total Shipments', value: totalBookings },
+    { icon: 'DollarSign', label: 'Total Revenue', value: `PHP ${totalRevenue.toLocaleString()}` },
+    { icon: 'Ship', label: 'Active Voyages', value: data.length },
+    { icon: 'Package', label: 'Capacity Used', value: `${data.reduce((acc, v) => acc + Number(v.total_deck_usage), 0).toFixed(0)} sqft` },
+  ]
 
   return (
     <AppPage>
       {/* Top KPI Card Section */}
       <div className="card-base p-6 mb-6">
-        <CardHeader icon="TrendingUp" title="Today's Shipment Status" className="px-0 pt-0 pb-6" />
+        <CardHeader icon="TrendingUp" title="Live Operations Command" className="px-0 pt-0 pb-6" />
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {mockStats.map((stat, index) => (
+          {stats.map((stat, index) => (
             <StatCard key={index} icon={stat.icon} label={stat.label} value={stat.value} className="bg-page border-none" />
           ))}
         </div>
       </div>
+
 
       {/* Bottom Row */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
