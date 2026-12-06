@@ -22,6 +22,9 @@ const navItems = {
   ],
   EXEC: [
     { route: '/dashboard', icon: 'BarChart' as const, label: 'Dashboard' },
+    { route: '/fleet', icon: 'Ship' as const, label: 'Fleet Registry' },
+    { route: '/users', icon: 'Users' as const, label: 'User Management' },
+    { route: '/audit', icon: 'Shield' as const, label: 'Audit Logs' },
   ],
 }
 
