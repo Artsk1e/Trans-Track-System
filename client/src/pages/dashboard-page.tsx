@@ -1,11 +1,6 @@
 import { AppPage } from '@/layouts/app-page'
 import { StatCard } from '@/components/molecules/stat-card'
-import { DonutChart } from '@/components/organisms/donut-chart'
-import { ReportHistoryTable } from '@/components/organisms/report-history-table'
 import { CardHeader } from '@/components/molecules/card-header'
-import { Button } from '@/components/ui/button'
-import { Icon } from '@/components/ui/icon'
-import { downloadTextFile } from '@/lib/waybill-utils'
 import { useState, useEffect } from 'react'
 import axios from 'axios'
 
@@ -63,33 +58,33 @@ export function DashboardPage() {
         </div>
       </div>
 
-
       {/* Bottom Row */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Donut Chart Card */}
-        <div className="lg:col-span-5 card-base p-6">
-          <CardHeader icon="Clock" title="Shipment Status" className="px-0 pt-0 pb-6" />
-          <DonutChart data={mockDonutData} total={mockTotal} size={200} />
-        </div>
-
-        {/* Report History Card */}
-        <div className="lg:col-span-7 card-base p-6">
-          <CardHeader
-            icon="FileText"
-            title="Shipment Status History"
-            className="px-0 pt-0 pb-6"
-            action={
-              <Button variant="ghost" size="sm" className="text-navy font-semibold hover:underline" onClick={() => setShowAllReports((value) => !value)}>
-                {showAllReports ? 'Show less' : 'View all'}
-                <Icon name="ChevronRight" size="sm" className="ml-1" aria-hidden="true" />
-              </Button>
-            }
-          />
-          <ReportHistoryTable
-            reports={showAllReports ? mockReports : mockReports.slice(0, 3)}
-            loading={false}
-            onDownload={handleDownload}
-          />
+        {/* Voyage Metrics */}
+        <div className="lg:col-span-12 card-base p-6">
+          <CardHeader icon="Ship" title="Active Voyages" className="px-0 pt-0 pb-6" />
+          <div className="border border-white/10 rounded-lg overflow-hidden">
+             <table className="w-full text-left text-sm text-white/80">
+                <thead className="bg-white/5 uppercase">
+                  <tr>
+                    <th className="p-4">Voyage</th>
+                    <th className="p-4">Vessel</th>
+                    <th className="p-4">Status</th>
+                    <th className="p-4">Remaining Sqft</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {loading ? <tr><td colSpan={4} className="p-4 text-center">Loading...</td></tr> : data.map((v) => (
+                    <tr key={v.voyage_number} className="border-t border-white/10">
+                      <td className="p-4">{v.voyage_number}</td>
+                      <td className="p-4">{v.vessel_name}</td>
+                      <td className="p-4">{v.voyage_status}</td>
+                      <td className="p-4">{Number(v.total_deck_usage).toFixed(2)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+             </table>
+          </div>
         </div>
       </div>
     </AppPage>
