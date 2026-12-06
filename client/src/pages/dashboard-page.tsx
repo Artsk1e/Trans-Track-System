@@ -25,7 +25,7 @@ export function DashboardPage() {
         const res = await axios.get(`${API_BASE_URL}/executive/summary`, {
           headers: { Authorization: `Bearer ${localStorage.getItem('auth_token')}` }
         })
-        setData(res.data)
+        setData(res.data.data)
       } catch (err) {
         console.error('Failed to fetch dashboard metrics:', err)
       } finally {
