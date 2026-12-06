@@ -13,10 +13,7 @@ class AutoDeductionEngine {
   // Orchestrates the booking of a waybill and automatic capacity deduction atomically.
   // Throws on failure; rolls back entirely (waybill insert + capacity deduction).
   async bookWaybill(waybillData) {
-    const client = await this.pool.connect();
-    try {
-      await client.query('BEGIN');
-
+    return this.pool.withTransaction(async (client) => {
       // Resolve reference statuses
       const bookedStatus = await client.query(
         'SELECT status_id FROM waybill_statuses WHERE status_code = $1', ['BOOKED']
@@ -76,26 +73,17 @@ class AutoDeductionEngine {
         remarks: 'Waybill generated; capacity auto-deducted'
       });
 
-      await client.query('COMMIT');
       return {
         waybill: newWaybill,
         remaining_voyage_capacity: deduction
       };
-    } catch (err) {
-      await client.query('ROLLBACK');
-      throw err;
-    } finally {
-      client.release();
-    }
+    });
   }
 
   // Cancels a waybill: restores capacity + removes the record, atomically.
   // Only allowed while the waybill is still BOOKED (not yet gate-checked-in / loaded).
   async cancelWaybill(waybillId) {
-    const client = await this.pool.connect();
-    try {
-      await client.query('BEGIN');
-
+    return this.pool.withTransaction(async (client) => {
       const waybill = await Waybill.findWithStatus(waybillId);
       if (!waybill) {
         throw Object.assign(new Error('Waybill not found'), { statusCode: 404 });
@@ -114,19 +102,13 @@ class AutoDeductionEngine {
         client, waybill.cargo_sqft, waybill.booked_rooms
       );
 
-      await client.query('DELETE FROM waybills WHERE waybill_id = $1', [waybillId]);
+      await Waybill.delete(waybillId, client);
 
-      await client.query('COMMIT');
       return {
         cancelled: waybillId,
         remaining_voyage_capacity: restored
       };
-    } catch (err) {
-      await client.query('ROLLBACK');
-      throw err;
-    } finally {
-      client.release();
-    }
+    });
   }
 }
 

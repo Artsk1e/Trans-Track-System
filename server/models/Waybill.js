@@ -62,6 +62,12 @@ class Waybill extends BaseAuditEntity {
     return new Waybill(r.rows[0]);
   }
 
+  static async delete(waybillId, client) {
+    const conn = client || pool;
+    const r = await conn.query('DELETE FROM waybills WHERE waybill_id = $1', [waybillId]);
+    return r.rowCount;
+  }
+
   // computeFreight() from the class diagram
   computeFreight() {
     if (this.cargo_type === 'CONTAINER') {
