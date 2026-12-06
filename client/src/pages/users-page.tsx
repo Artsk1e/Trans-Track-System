@@ -3,10 +3,39 @@ import { CardHeader } from '@/components/molecules/card-header'
 import { Button } from '@/components/ui/button'
 import { TextInput } from '@/components/ui/text-input'
 import { Select } from '@/components/ui/select'
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
+import axios from 'axios'
+
+interface User {
+  user_id: string
+  username: string
+  first_name: string
+  last_name: string
+  role: 'GATE_CLERK' | 'EXECUTIVE' | 'ADMIN'
+}
 
 export function UsersPage() {
   const [showAddForm, setShowAddForm] = useState(false)
+  const [users, setUsers] = useState<User[]>([])
+  const [loading, setLoading] = useState(true)
+
+  const fetchUsers = async () => {
+    try {
+      const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api'
+      const res = await axios.get(`${API_BASE_URL}/admin/users`, {
+        headers: { Authorization: `Bearer ${localStorage.getItem('auth_token')}` }
+      })
+      setUsers(res.data.data)
+    } catch (err) {
+      console.error('Failed to fetch users:', err)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    fetchUsers()
+  }, [])
 
   return (
     <AppPage>
@@ -31,6 +60,7 @@ export function UsersPage() {
                 })
                 alert('User registered successfully')
                 setShowAddForm(false)
+                fetchUsers()
               } catch (err: any) {
                 alert(err.response?.data?.error || 'Registration failed')
               }
@@ -69,12 +99,23 @@ export function UsersPage() {
               </tr>
             </thead>
             <tbody>
-              {/* Table rows will be mapped here from real API data */}
-              <tr className="border-t border-white/10">
-                <td className="p-4">admin</td>
-                <td className="p-4">System Admin</td>
-                <td className="p-4"><span className="px-2 py-1 bg-brandYellow/20 text-brandYellow rounded-full text-xs">ADMIN</span></td>
-              </tr>
+              {loading ? (
+                <tr><td colSpan={3} className="p-4 text-center">Loading...</td></tr>
+              ) : users.map(user => (
+                <tr key={user.user_id} className="border-t border-white/10">
+                  <td className="p-4">{user.username}</td>
+                  <td className="p-4">{user.first_name} {user.last_name}</td>
+                  <td className="p-4">
+                    <span className={`px-2 py-1 rounded-full text-xs ${
+                      user.role === 'ADMIN' ? 'bg-brandYellow/20 text-brandYellow' : 
+                      user.role === 'EXECUTIVE' ? 'bg-blue-500/20 text-blue-400' : 
+                      'bg-green-500/20 text-green-400'
+                    }`}>
+                      {user.role}
+                    </span>
+                  </td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>
