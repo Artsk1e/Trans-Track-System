@@ -4,7 +4,7 @@ import axe from 'axe-core/webdriver'
 /**
  * Waybills Page Tests (GATE_CLERK route)
  * Tests for /waybills route
- * API: GET /api/operations/waybills
+ * API: GET /api/gate/waybills
  */
 
 test.describe('Waybills Page - /waybills', () => {
@@ -39,8 +39,8 @@ test.describe('Waybills Page - /waybills', () => {
 
   test('API integration: should call GET /api/operations/waybills on load', async ({ page }) => {
     const [response] = await Promise.all([
-      page.waitForResponse(response => 
-        response.url().includes('/api/operations/waybills') && response.status() === 200
+      page.waitForResponse(response =>
+        response.url().includes('/api/gate/waybills') && response.status() === 200
       ),
       page.goto('/waybills')
     ])

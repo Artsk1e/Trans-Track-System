@@ -1,7 +1,7 @@
 import { AppPage } from '@/layouts/app-page'
 import { SearchPanel } from '@/components/molecules/search-panel'
 import { VesselScheduleTable } from '@/components/organisms/vessel-schedule-table'
-import { DataTable, type WaybillResult, waybillColumns } from '@/components/organisms/data-table'
+import { DataTable, type DataTableColumn } from '@/components/organisms/data-table'
 import {
   Dialog,
   DialogContent,
@@ -11,102 +11,271 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog'
 import { TextInput } from '@/components/ui/text-input'
-import { Select } from '@/components/ui/select'
+import { Select, type SelectOption } from '@/components/ui/select'
 import { Button } from '@/components/ui/button'
 import { StatusBadge } from '@/components/ui/status-badge'
-import { vesselSchedules, waybills as initialWaybills, type TrackedWaybill } from '@/lib/mock-data'
-import {
-  getTrackingEvents,
-  matchesQuery,
-  matchesStatus,
-  nextWaybillNo,
-  normalizeWaybillNo,
-  statusVariant,
-} from '@/lib/waybill-utils'
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { vesselSchedules } from '@/lib/mock-data'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useAuth } from '@/contexts/auth-context'
+import axios from 'axios'
 
 const PAGE_SIZE = 5
+const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api'
 
 const statusOptions = [
   { value: 'all', label: 'All Status' },
-  { value: 'on-schedule', label: 'On Schedule' },
-  { value: 'delayed', label: 'Delayed' },
-  { value: 'in-transit', label: 'In Transit' },
+  { value: 'Booked', label: 'Booked' },
+  { value: 'En Route', label: 'En Route' },
+  { value: 'Gate Checked In', label: 'Gate Checked In' },
+  { value: 'Staged', label: 'Staged' },
+  { value: 'Loaded', label: 'Loaded' },
+  { value: 'In Transit', label: 'In Transit' },
+  { value: 'Delivered', label: 'Delivered' },
 ]
 
-const vesselOptions = Array.from(new Set(vesselSchedules.map((s) => s.vessel))).map((name) => ({
-  value: name,
-  label: name,
-}))
-const destinationOptions = ['Cebu', 'Davao', 'Iloilo', 'Zamboanga'].map((name) => ({ value: name, label: name }))
-const cargoTypeOptions = ['Containers', 'Vehicles', 'General Cargo', 'Reefer', 'Heavy Equipment'].map((name) => ({
-  value: name,
-  label: name,
-}))
+const cargoTypeOptions: SelectOption[] = [
+  { value: 'ROLLING_CARGO', label: 'Rolling cargo / vehicles' },
+  { value: 'LOOSE_CARGO', label: 'Loose cargo' },
+  { value: 'CONTAINER', label: 'Container' },
+]
 
 const emptyForm = {
-  waybillNo: '',
-  shipper: '',
-  consignee: '',
-  vessel: vesselOptions[0]?.value ?? '',
-  destination: destinationOptions[0].value,
-  cargoType: cargoTypeOptions[0].value,
+  voyageId: '',
+  shipperId: '',
+  consigneeId: '',
+  cargoType: 'ROLLING_CARGO',
   space: '',
 }
 
 type FormField = keyof typeof emptyForm
 
+interface BookingClient {
+  client_id: number
+  client_type: 'SHIPPER' | 'CONSIGNEE' | 'BOTH'
+  company_name: string | null
+  contact_person: string
+}
+
+interface BookingVoyage {
+  voyage_id: number
+  voyage_number: string
+  vessel_name: string
+  origin_port: string
+  destination_port: string
+  departure: string
+  voyage_status: string
+  remaining_sqft: number | string
+}
+
+interface GateWaybill {
+  waybill_id: string
+  voyage_number: string
+  departure: string | null
+  shipper_id: number | string
+  consignee_id: number | string
+  current_status: string
+  vehicle_plate: string | null
+  gate_checkin_time: string | null
+}
+
+const gateWaybillColumns: DataTableColumn<GateWaybill>[] = [
+  { key: 'waybill_id', header: 'Waybill No.' },
+  { key: 'voyage_number', header: 'Voyage' },
+  {
+    key: 'departure',
+    header: 'Departure',
+    render: (row) => formatDateTime(row.departure),
+  },
+  {
+    key: 'current_status',
+    header: 'Status',
+    render: (row) => (
+      <StatusBadge variant={gateStatusVariant(row.current_status)}>
+        {row.current_status}
+      </StatusBadge>
+    ),
+  },
+  { key: 'vehicle_plate', header: 'Vehicle', render: (row) => row.vehicle_plate || '—' },
+  {
+    key: 'gate_checkin_time',
+    header: 'Gate Check-in',
+    render: (row) => formatDateTime(row.gate_checkin_time),
+  },
+]
+
+function formatDateTime(value: string | null): string {
+  if (!value) return '—'
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString('en-PH')
+}
+
+function gateStatusVariant(status: string): 'success' | 'warning' | 'info' | 'default' {
+  if (status === 'Delivered' || status === 'Loaded') return 'success'
+  if (status === 'Gate Checked In' || status === 'Staged' || status === 'In Transit') return 'info'
+  if (status === 'En Route') return 'warning'
+  return 'default'
+}
+
+function getApiErrorMessage(error: unknown): string {
+  if (axios.isAxiosError<{ error?: string; message?: string }>(error)) {
+    return error.response?.data?.error || error.response?.data?.message || error.message
+  }
+  return error instanceof Error ? error.message : 'The request could not be completed.'
+}
+
 export function WaybillsPage() {
   const navigate = useNavigate()
+  const { token } = useAuth()
   const [searchParams] = useSearchParams()
   // Opening /waybills?search=WB-2026-001 (for example from Deck Allocation) searches right away.
   const initialQuery = searchParams.get('search') ?? ''
 
-  // TODO(backend): load waybills from the API instead of this local list
-  const [waybills, setWaybills] = useState<TrackedWaybill[]>(initialWaybills)
+  const [waybills, setWaybills] = useState<GateWaybill[]>([])
   const [waybillValue, setWaybillValue] = useState(initialQuery)
   const [statusValue, setStatusValue] = useState('all')
-  const [applied, setApplied] = useState({ query: initialQuery, status: 'all' })
-  const [loading, setLoading] = useState(false)
-  const [showResults, setShowResults] = useState(initialQuery !== '')
+  const [appliedQuery, setAppliedQuery] = useState(initialQuery.trim())
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
+  const [reloadKey, setReloadKey] = useState(0)
   const [currentPage, setCurrentPage] = useState(1)
   const [showNewWaybillDialog, setShowNewWaybillDialog] = useState(false)
-  const [selected, setSelected] = useState<TrackedWaybill | null>(null)
+  const [selected, setSelected] = useState<GateWaybill | null>(null)
   const [form, setForm] = useState(emptyForm)
   const [errors, setErrors] = useState<Partial<Record<FormField, string>>>({})
   const [notice, setNotice] = useState('')
-  const loadingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const [createdTrackingCode, setCreatedTrackingCode] = useState('')
+  const [copyMessage, setCopyMessage] = useState('')
+  const [bookingClients, setBookingClients] = useState<BookingClient[]>([])
+  const [bookingVoyages, setBookingVoyages] = useState<BookingVoyage[]>([])
+  const [bookingOptionsLoading, setBookingOptionsLoading] = useState(false)
+  const [bookingOptionsError, setBookingOptionsError] = useState('')
+  const [bookingOptionsRetryKey, setBookingOptionsRetryKey] = useState(0)
+  const [creating, setCreating] = useState(false)
+  const [creationError, setCreationError] = useState('')
 
-  const runSearch = (query: string, status: string) => {
-    setApplied({ query: query.trim(), status })
-    setShowResults(true)
+  useEffect(() => {
+    const controller = new AbortController()
+
+    const loadWaybills = async () => {
+      if (!token) {
+        setWaybills([])
+        setLoadError('Your session is missing. Please sign in again.')
+        setLoading(false)
+        return
+      }
+
+      setLoading(true)
+      setLoadError('')
+      const query = new URLSearchParams()
+      if (statusValue !== 'all') query.set('status', statusValue)
+
+      try {
+        const suffix = query.toString()
+        const response = await axios.get<{ data: GateWaybill[] }>(
+          `${API_BASE_URL}/gate/waybills${suffix ? `?${suffix}` : ''}`,
+          {
+            headers: { Authorization: `Bearer ${token}` },
+            signal: controller.signal,
+          }
+        )
+        if (!Array.isArray(response.data?.data)) {
+          throw new Error('The server returned an invalid waybill list.')
+        }
+        setWaybills(response.data.data)
+      } catch (error) {
+        if (controller.signal.aborted) return
+        setWaybills([])
+        setLoadError(getApiErrorMessage(error))
+      } finally {
+        if (!controller.signal.aborted) setLoading(false)
+      }
+    }
+
+    void loadWaybills()
+    return () => controller.abort()
+  }, [reloadKey, statusValue, token])
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setAppliedQuery(waybillValue.trim())
+      setCurrentPage(1)
+    }, 300)
+    return () => clearTimeout(timer)
+  }, [waybillValue])
+
+  useEffect(() => {
+    if (!showNewWaybillDialog) return
+    const controller = new AbortController()
+
+    const loadBookingOptions = async () => {
+      if (!token) {
+        setBookingOptionsError('Your session is missing. Please sign in again.')
+        setBookingOptionsLoading(false)
+        return
+      }
+
+      setBookingOptionsLoading(true)
+      setBookingOptionsError('')
+      try {
+        const config = {
+          headers: { Authorization: `Bearer ${token}` },
+          signal: controller.signal,
+        }
+        const [clientsResponse, voyagesResponse] = await Promise.all([
+          axios.get<{ data: BookingClient[] }>(`${API_BASE_URL}/master/clients`, config),
+          axios.get<{ data: BookingVoyage[] }>(`${API_BASE_URL}/master/voyages`, config),
+        ])
+        if (!Array.isArray(clientsResponse.data?.data) || !Array.isArray(voyagesResponse.data?.data)) {
+          throw new Error('The server returned invalid booking options.')
+        }
+        setBookingClients(clientsResponse.data.data)
+        setBookingVoyages(voyagesResponse.data.data)
+      } catch (error) {
+        if (controller.signal.aborted) return
+        setBookingOptionsError(getApiErrorMessage(error))
+      } finally {
+        if (!controller.signal.aborted) setBookingOptionsLoading(false)
+      }
+    }
+
+    void loadBookingOptions()
+    return () => controller.abort()
+  }, [bookingOptionsRetryKey, showNewWaybillDialog, token])
+
+  const bookableVoyages = bookingVoyages.filter((voyage) =>
+    ['SCHEDULED', 'BOARDING'].includes(voyage.voyage_status) &&
+    Number(voyage.remaining_sqft) > 0
+  )
+  const shipperOptions = bookingClients
+    .filter((client) => client.client_type === 'SHIPPER' || client.client_type === 'BOTH')
+    .map((client) => ({
+      value: String(client.client_id),
+      label: client.company_name || client.contact_person,
+    }))
+  const consigneeOptions = bookingClients
+    .filter((client) => client.client_type === 'CONSIGNEE' || client.client_type === 'BOTH')
+    .map((client) => ({
+      value: String(client.client_id),
+      label: client.company_name || client.contact_person,
+    }))
+  const voyageOptions = bookableVoyages.map((voyage) => ({
+    value: String(voyage.voyage_id),
+    label: `${voyage.voyage_number} · ${voyage.vessel_name} · ${voyage.origin_port} to ${voyage.destination_port}`,
+  }))
+  const selectedVoyage = bookableVoyages.find((voyage) => String(voyage.voyage_id) === form.voyageId)
+
+  const handleSearch = () => {
+    setAppliedQuery(waybillValue.trim())
     setCurrentPage(1)
-    setLoading(true)
-    if (loadingTimerRef.current) clearTimeout(loadingTimerRef.current)
-    loadingTimerRef.current = setTimeout(() => setLoading(false), 350)
   }
 
-  const handleSearch = () => runSearch(waybillValue, statusValue)
-
-  // Debounced search (300ms) while typing or changing the status filter.
-  useEffect(() => {
-    if (!showResults && !waybillValue.trim() && statusValue === 'all') return
-    const timer = setTimeout(() => runSearch(waybillValue, statusValue), 300)
-    return () => clearTimeout(timer)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [waybillValue, statusValue])
-
-  useEffect(() => {
-    return () => {
-      if (loadingTimerRef.current) clearTimeout(loadingTimerRef.current)
-    }
-  }, [])
-
-  const filtered = useMemo(
-    () => waybills.filter((w) => matchesQuery(w, applied.query) && matchesStatus(w.status, applied.status)),
-    [waybills, applied]
-  )
+  const filtered = useMemo(() => {
+    const query = appliedQuery.toLowerCase().replace(/\s+/g, '')
+    return waybills.filter((waybill) => (
+      !query || waybill.waybill_id.toLowerCase().replace(/\s+/g, '').includes(query)
+    ))
+  }, [appliedQuery, waybills])
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
   const page = Math.min(currentPage, totalPages)
   const pageRows = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
@@ -114,12 +283,16 @@ export function WaybillsPage() {
   const updateForm = (field: FormField, value: string) => {
     setForm((prev) => ({ ...prev, [field]: value }))
     setErrors((prev) => ({ ...prev, [field]: undefined }))
+    setCreationError('')
   }
 
   const handleNewWaybill = () => {
     setForm(emptyForm)
     setErrors({})
+    setCreationError('')
     setNotice('')
+    setCreatedTrackingCode('')
+    setCopyMessage('')
     setShowNewWaybillDialog(true)
   }
 
@@ -127,58 +300,104 @@ export function WaybillsPage() {
     setShowNewWaybillDialog(false)
   }
 
-  const handleCreate = (e: FormEvent) => {
+  const handleCreate = async (e: FormEvent) => {
     e.preventDefault()
     const next: Partial<Record<FormField, string>> = {}
-    const typedNo = form.waybillNo.trim() ? normalizeWaybillNo(form.waybillNo) : ''
 
-    if (typedNo && waybills.some((w) => w.waybillNo === typedNo)) next.waybillNo = 'That waybill number already exists.'
-    if (!form.shipper.trim()) next.shipper = 'Enter the shipper name.'
-    if (!form.consignee.trim()) next.consignee = 'Enter the consignee name.'
+    if (!form.voyageId || !selectedVoyage) next.voyageId = 'Select an available voyage.'
+    if (!form.shipperId) next.shipperId = 'Select a shipper.'
+    if (!form.consigneeId) next.consigneeId = 'Select a consignee.'
     if (!Number.isFinite(Number(form.space)) || Number(form.space) <= 0) next.space = 'Enter the space used in sq.ft.'
+    else if (selectedVoyage && Number(form.space) > Number(selectedVoyage.remaining_sqft)) {
+      next.space = "The requested space exceeds this voyage's remaining deck capacity."
+    }
 
     setErrors(next)
     if (Object.keys(next).length > 0) return
 
-    // TODO(backend): POST the new waybill and use the number the server returns
-    const waybillNo = typedNo || nextWaybillNo(waybills)
-    const schedule = vesselSchedules.find((s) => s.vessel === form.vessel)
-    const created: TrackedWaybill = {
-      waybillNo,
-      vessel: form.vessel,
-      departure: schedule?.departure ?? '',
-      destination: form.destination,
-      status: 'Pending',
-      cargoType: form.cargoType,
-      spaceUsedSqft: Number(form.space),
-      shipper: form.shipper.trim(),
-      consignee: form.consignee.trim(),
-      origin: 'Iligan',
-      stage: 0,
+    if (!token) {
+      setCreationError('Your session is missing. Please sign in again.')
+      return
     }
-    setWaybills((prev) => [created, ...prev])
-    setWaybillValue(waybillNo)
-    setStatusValue('all')
-    runSearch(waybillNo, 'all')
-    setNotice(`Waybill ${waybillNo} was created.`)
-    setShowNewWaybillDialog(false)
+
+    setCreating(true)
+    setCreationError('')
+    setNotice('')
+    try {
+      const response = await axios.post<{
+        success: boolean
+        data?: {
+          waybill_id: string
+          public_tracking_code: string
+          remaining_sqft: number | string
+        }
+      }>(`${API_BASE_URL}/waybills`, {
+        voyage_id: Number(form.voyageId),
+        shipper_id: Number(form.shipperId),
+        consignee_id: Number(form.consigneeId),
+        cargo_type: form.cargoType,
+        cargo_sqft: Number(form.space),
+      }, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      const createdWaybill = response.data?.data?.waybill_id
+      if (!response.data?.success || !createdWaybill) {
+        throw new Error('The server did not return the created waybill number.')
+      }
+
+      setWaybillValue(createdWaybill)
+      setAppliedQuery(createdWaybill)
+      setStatusValue('all')
+      setCurrentPage(1)
+      setReloadKey((key) => key + 1)
+      setCreatedTrackingCode(response.data.data?.public_tracking_code ?? '')
+      setCopyMessage('')
+      setNotice(`Waybill ${createdWaybill} was booked. Remaining deck space: ${Number(response.data.data?.remaining_sqft).toLocaleString()} sq.ft.`)
+      setShowNewWaybillDialog(false)
+    } catch (error) {
+      setCreationError(getApiErrorMessage(error))
+    } finally {
+      setCreating(false)
+    }
+  }
+
+  const handleCopyTrackingCode = async () => {
+    try {
+      await navigator.clipboard.writeText(createdTrackingCode)
+      setCopyMessage('Tracking code copied.')
+    } catch {
+      setCopyMessage('Copy was unavailable. Select and copy the tracking code above.')
+    }
   }
 
   return (
     <AppPage>
       {notice && (
-        <div className="mb-4 p-3 bg-success-bg/20 border border-success-bg rounded-[var(--radius-control)] text-sm text-success-text" role="status">
-          {notice}
+        <div className="mb-4 rounded-[var(--radius-control)] border border-success-bg bg-success-bg/20 p-3 text-sm text-success-text" role="status">
+          <p>{notice}</p>
+          {createdTrackingCode && (
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <span>
+                Public tracking code: <strong className="select-all">{createdTrackingCode}</strong>
+              </span>
+              <Button type="button" variant="outline" size="sm" onClick={handleCopyTrackingCode}>
+                Copy tracking code
+              </Button>
+            </div>
+          )}
+          {copyMessage && <p className="mt-2 text-sm">{copyMessage}</p>}
         </div>
       )}
 
-      {/* Enter in the search box runs the search */}
-      <div onKeyDown={(e) => { if (e.key === 'Enter') handleSearch() }}>
+      <div>
         <SearchPanel
           waybillValue={waybillValue}
           onWaybillChange={setWaybillValue}
           statusValue={statusValue}
-          onStatusChange={setStatusValue}
+          onStatusChange={(value) => {
+            setStatusValue(value)
+            setCurrentPage(1)
+          }}
           onSearch={handleSearch}
           onNewWaybill={handleNewWaybill}
           statusOptions={statusOptions}
@@ -186,13 +405,26 @@ export function WaybillsPage() {
         />
       </div>
 
-      {showResults && (
+      {loadError ? (
+        <div className="mt-6 rounded-lg border border-error/30 bg-error/5 p-4" role="alert">
+          <p className="text-sm text-textPrimary">{loadError}</p>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            className="mt-3"
+            onClick={() => setReloadKey((key) => key + 1)}
+          >
+            Retry
+          </Button>
+        </div>
+      ) : (
         <div className="mt-6" role="region" aria-label="Waybill search results">
           <p className="mb-2 text-sm text-textMuted">
             {filtered.length} {filtered.length === 1 ? 'waybill' : 'waybills'} found
           </p>
-          <DataTable<WaybillResult>
-            columns={waybillColumns}
+          <DataTable<GateWaybill>
+            columns={gateWaybillColumns}
             data={pageRows}
             loading={loading}
             emptyMessage="No waybills found matching your criteria."
@@ -201,7 +433,7 @@ export function WaybillsPage() {
               totalPages,
               onPageChange: setCurrentPage,
             }}
-            onRowClick={(row) => setSelected(waybills.find((w) => w.waybillNo === row.waybillNo) ?? null)}
+            onRowClick={setSelected}
           />
         </div>
       )}
@@ -209,7 +441,7 @@ export function WaybillsPage() {
       <div className="mt-6" role="region" aria-label="Vessel schedules">
         <VesselScheduleTable
           schedules={vesselSchedules.slice(0, 4)}
-          loading={loading}
+          loading={false}
           onViewAll={() => navigate('/schedule')}
         />
       </div>
@@ -220,65 +452,119 @@ export function WaybillsPage() {
           <DialogHeader>
             <DialogTitle>New Waybill</DialogTitle>
             <DialogDescription>
-              Create a new waybill for cargo shipment. Leave the number empty to assign the next one.
+              Select a voyage, shipper, and consignee. The system will generate the waybill number and reserve deck capacity.
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleCreate} className="space-y-4" noValidate>
-            <TextInput
-              label="Waybill Number"
-              id="waybill-number"
-              placeholder="WB-2026-XXX"
-              value={form.waybillNo}
-              onChange={(e) => updateForm('waybillNo', e.target.value)}
-              error={errors.waybillNo}
-            />
-            <TextInput
-              label="Shipper"
-              id="shipper"
-              value={form.shipper}
-              onChange={(e) => updateForm('shipper', e.target.value)}
-              error={errors.shipper}
-            />
-            <TextInput
-              label="Consignee"
-              id="consignee"
-              value={form.consignee}
-              onChange={(e) => updateForm('consignee', e.target.value)}
-              error={errors.consignee}
-            />
-            <Select
-              label="Vessel"
-              id="vessel"
-              options={vesselOptions}
-              value={form.vessel}
-              onChange={(e) => updateForm('vessel', e.target.value)}
-            />
-            <Select
-              label="Destination"
-              id="destination"
-              options={destinationOptions}
-              value={form.destination}
-              onChange={(e) => updateForm('destination', e.target.value)}
-            />
-            <Select
-              label="Cargo Type"
-              id="cargo-type"
-              options={cargoTypeOptions}
-              value={form.cargoType}
-              onChange={(e) => updateForm('cargoType', e.target.value)}
-            />
-            <TextInput
-              label="Space Used (sq.ft)"
-              id="space-used"
-              type="number"
-              placeholder="0"
-              value={form.space}
-              onChange={(e) => updateForm('space', e.target.value)}
-              error={errors.space}
-            />
+            {bookingOptionsError && (
+              <div className="rounded-lg border border-error/30 bg-error/5 p-3" role="alert">
+                <p className="text-sm text-error">{bookingOptionsError}</p>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  className="mt-3"
+                  onClick={() => setBookingOptionsRetryKey((key) => key + 1)}
+                >
+                  Retry loading options
+                </Button>
+              </div>
+            )}
+            {creationError && (
+              <p className="rounded-lg border border-error/30 bg-error/5 p-3 text-sm text-error" role="alert">
+                {creationError}
+              </p>
+            )}
+            {bookingOptionsLoading ? (
+              <div className="h-36 animate-pulse rounded-lg bg-page" role="status" aria-label="Loading booking options" />
+            ) : !bookingOptionsError && (
+              <>
+                <Select
+                  label="Voyage"
+                  id="voyage"
+                  options={voyageOptions}
+                  value={form.voyageId}
+                  placeholder="Select a bookable voyage"
+                  onChange={(e) => updateForm('voyageId', e.target.value)}
+                  error={errors.voyageId}
+                  required
+                  disabled={voyageOptions.length === 0}
+                />
+                {voyageOptions.length === 0 && (
+                  <p className="text-sm text-textMuted" role="status">No scheduled or boarding voyages are available for booking.</p>
+                )}
+                <Select
+                  label="Shipper"
+                  id="shipper"
+                  options={shipperOptions}
+                  value={form.shipperId}
+                  placeholder="Select a shipper"
+                  onChange={(e) => updateForm('shipperId', e.target.value)}
+                  error={errors.shipperId}
+                  required
+                  disabled={shipperOptions.length === 0}
+                />
+                {shipperOptions.length === 0 && (
+                  <p className="text-sm text-textMuted" role="status">No clients are registered as shippers.</p>
+                )}
+                <Select
+                  label="Consignee"
+                  id="consignee"
+                  options={consigneeOptions}
+                  value={form.consigneeId}
+                  placeholder="Select a consignee"
+                  onChange={(e) => updateForm('consigneeId', e.target.value)}
+                  error={errors.consigneeId}
+                  required
+                  disabled={consigneeOptions.length === 0}
+                />
+                {consigneeOptions.length === 0 && (
+                  <p className="text-sm text-textMuted" role="status">No clients are registered as consignees.</p>
+                )}
+                <Select
+                  label="Cargo Type"
+                  id="cargo-type"
+                  options={cargoTypeOptions}
+                  value={form.cargoType}
+                  onChange={(e) => updateForm('cargoType', e.target.value)}
+                  required
+                />
+                <TextInput
+                  label="Space Used (sq.ft)"
+                  id="space-used"
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  placeholder="0"
+                  value={form.space}
+                  onChange={(e) => updateForm('space', e.target.value)}
+                  error={errors.space}
+                  required
+                />
+                {selectedVoyage && (
+                  <p className="text-sm text-textMuted">
+                    Remaining deck space: {Number(selectedVoyage.remaining_sqft).toLocaleString('en-PH')} sq.ft
+                  </p>
+                )}
+              </>
+            )}
             <DialogFooter>
               <Button type="button" variant="ghost" onClick={handleCloseDialog}>Cancel</Button>
-              <Button type="submit" variant="primary">Create Waybill</Button>
+              <Button
+                type="submit"
+                variant="primary"
+                loading={creating}
+                disabled={
+                  creating ||
+                  bookingOptionsLoading ||
+                  Boolean(bookingOptionsError) ||
+                  voyageOptions.length === 0 ||
+                  shipperOptions.length === 0 ||
+                  consigneeOptions.length === 0
+                }
+              >
+                Create Waybill
+              </Button>
             </DialogFooter>
           </form>
         </DialogContent>
@@ -290,36 +576,23 @@ export function WaybillsPage() {
           {selected && (
             <>
               <DialogHeader>
-                <DialogTitle>{selected.waybillNo}</DialogTitle>
-                <DialogDescription>
-                  {selected.origin} to {selected.destination} on {selected.vessel}
-                </DialogDescription>
+                <DialogTitle>{selected.waybill_id}</DialogTitle>
+                <DialogDescription>Voyage {selected.voyage_number}</DialogDescription>
               </DialogHeader>
               <dl className="grid grid-cols-[130px_1fr] gap-y-2 text-sm">
                 <dt className="text-textMuted">Status</dt>
-                <dd><StatusBadge variant={statusVariant(selected.status)}>{selected.status}</StatusBadge></dd>
-                <dt className="text-textMuted">Shipper</dt>
-                <dd className="font-medium text-heading">{selected.shipper}</dd>
-                <dt className="text-textMuted">Consignee</dt>
-                <dd className="font-medium text-heading">{selected.consignee}</dd>
-                <dt className="text-textMuted">Cargo</dt>
-                <dd className="font-medium text-heading">
-                  {selected.cargoType}, {selected.spaceUsedSqft.toLocaleString()} sq.ft
-                </dd>
+                <dd><StatusBadge variant={gateStatusVariant(selected.current_status)}>{selected.current_status}</StatusBadge></dd>
                 <dt className="text-textMuted">Departure</dt>
-                <dd className="font-medium text-heading">{selected.departure || 'Not scheduled'}</dd>
+                <dd className="font-medium text-heading">{formatDateTime(selected.departure)}</dd>
+                <dt className="text-textMuted">Shipper ID</dt>
+                <dd className="font-medium text-heading">{selected.shipper_id}</dd>
+                <dt className="text-textMuted">Consignee ID</dt>
+                <dd className="font-medium text-heading">{selected.consignee_id}</dd>
+                <dt className="text-textMuted">Vehicle</dt>
+                <dd className="font-medium text-heading">{selected.vehicle_plate || '—'}</dd>
+                <dt className="text-textMuted">Gate Check-in</dt>
+                <dd className="font-medium text-heading">{formatDateTime(selected.gate_checkin_time)}</dd>
               </dl>
-              {selected.remarks && (
-                <p className="mt-3 text-sm font-medium text-warning">{selected.remarks}</p>
-              )}
-              <ol className="mt-4 space-y-2 border-l-2 border-gold-line pl-4" aria-label="Shipment progress">
-                {getTrackingEvents(selected).map((event) => (
-                  <li key={event.event}>
-                    <p className={`text-sm font-medium ${event.done ? 'text-heading' : 'text-textMuted'}`}>{event.event}</p>
-                    <p className="text-xs text-textMuted">{event.time}</p>
-                  </li>
-                ))}
-              </ol>
               <DialogFooter>
                 <Button variant="secondary" onClick={() => setSelected(null)}>Close</Button>
               </DialogFooter>
