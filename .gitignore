@@ -153,6 +153,9 @@ server/.env.example
 # UI screenshots (large binaries)
 docs/ui-screenshots/
 
+# Editor / tool-local state
+.vscode/
+
 # Turbo Repo
 .turbo
 Docs/trans-track erd explanation.pdf

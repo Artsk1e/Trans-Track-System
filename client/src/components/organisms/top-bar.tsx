@@ -4,10 +4,11 @@ import { Avatar } from '@/components/ui/avatar'
 import { NotificationBell } from '@/components/ui/notification-bell'
 import { Icon } from '@/components/ui/icon'
 import { useState, useRef, useEffect } from 'react'
+import type { BackendRole } from '@/types/auth'
 
 export interface TopBarProps {
   title: string
-  role: 'STAFF' | 'EXEC'
+  role: BackendRole
   userName: string
   unreadNotifications?: number
   onNotificationClick?: () => void
@@ -67,11 +68,10 @@ export const TopBar = forwardRef<HTMLDivElement, TopBarProps>(
               className="flex items-center gap-2 p-1 rounded-full hover:bg-page transition-colors touch-target focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brandYellow focus-visible:ring-offset-2 focus-visible:ring-offset-white"
               aria-expanded={menuOpen}
               aria-haspopup="menu"
-              aria-label="User menu"
             >
               <Avatar size="md" src="/assets/icons/user.png" alt={userName} />
               <span className="hidden sm:block text-sm font-medium text-heading">{userName}</span>
-              <span className="hidden sm:block text-xs text-textMuted bg-page px-2 py-0.5 rounded-full">{role}</span>
+              <span className="hidden sm:block text-xs text-slate bg-page px-2 py-0.5 rounded-full">{role}</span>
               <Icon name="ChevronDown" size="sm" className="text-textMuted" aria-hidden="true" />
             </button>
 

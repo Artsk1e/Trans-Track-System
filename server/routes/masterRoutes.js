@@ -33,6 +33,9 @@ router.post('/clients', authorizeRoles(...OPERATIONS_STAFF), async (req, res, ne
 
 router.patch('/clients/:id', authorizeRoles(...OPERATIONS_STAFF), async (req, res, next) => {
   try {
+    if (req.body.client_type !== undefined && !['SHIPPER', 'CONSIGNEE', 'BOTH'].includes(req.body.client_type)) {
+      return res.status(400).json({ success: false, error: 'client_type must be SHIPPER, CONSIGNEE or BOTH.' });
+    }
     const client = await MasterService.updateClient(req.params.id, req.body);
     if (!client) return res.status(404).json({ success: false, error: 'Client not found or nothing to update' });
     res.json({ success: true, data: client, message: 'Client updated' });
@@ -62,6 +65,9 @@ router.post('/vessels', authorizeRoles(...ADMIN_ONLY), async (req, res, next) =>
 
 router.patch('/vessels/:id', authorizeRoles(...ADMIN_ONLY), async (req, res, next) => {
   try {
+    if (req.body.status !== undefined && !['ACTIVE', 'MAINTENANCE', 'INACTIVE'].includes(req.body.status)) {
+      return res.status(400).json({ success: false, error: 'status must be ACTIVE, MAINTENANCE or INACTIVE.' });
+    }
     const vessel = await MasterService.updateVessel(req.params.id, req.body);
     if (!vessel) return res.status(404).json({ success: false, error: 'Vessel not found or nothing to update' });
     res.json({ success: true, data: vessel, message: 'Vessel updated' });
@@ -134,6 +140,9 @@ router.post('/voyages', authorizeRoles('ADMIN'), async (req, res, next) => {
 
 router.patch('/voyages/:id', authorizeRoles('ADMIN'), async (req, res, next) => {
   try {
+    if (req.body.voyage_status !== undefined && !['SCHEDULED', 'BOARDING', 'DEPARTED', 'ARRIVED', 'CANCELLED'].includes(req.body.voyage_status)) {
+      return res.status(400).json({ success: false, error: 'voyage_status must be SCHEDULED, BOARDING, DEPARTED, ARRIVED or CANCELLED.' });
+    }
     const voyage = await MasterService.updateVoyage(req.params.id, req.body);
     if (!voyage) return res.status(404).json({ success: false, error: 'Voyage not found or nothing to update' });
     res.json({ success: true, data: voyage, message: 'Voyage updated' });

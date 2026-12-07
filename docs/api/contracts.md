@@ -30,10 +30,27 @@ Request/response examples for all Trans-Track REST endpoints. Used for contract 
 ```json
 { "refreshToken": "dGhpcyBpcyBhIHJlZnJl..." }
 ```
+**Access:** Public, but the token must still be valid (unexpired). Expired tokens are rejected with 401 — re-login required.
 **Response (200)**
 ```json
 { "success": true, "data": { "accessToken": "eyJhbGciOiJIUzI1NiIs..." }, "message": "Token refreshed" }
 ```
+**Response (401)** — expired or invalid token:
+```json
+{ "success": false, "error": "Invalid token" }
+```
+
+### POST `/api/auth/register`
+**Access:** ADMIN only (JWT required).
+**Request**
+```json
+{ "username": "new_clerk", "password": "securePass123", "first_name": "Juan", "last_name": "Dela Cruz", "role": "GATE_CLERK" }
+```
+**Response (201)**
+```json
+{ "success": true, "message": "User registered successfully", "data": { "user_id": 4, "username": "new_clerk", "role": "GATE_CLERK" } }
+```
+**Response (401)** — no/invalid token. **Response (403)** — token role is not ADMIN.
 
 ---
 

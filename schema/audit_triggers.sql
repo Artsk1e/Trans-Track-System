@@ -26,6 +26,10 @@ DECLARE
     rec_id VARCHAR(50);
     current_user_id INT;
 BEGIN
+    -- Acting API user, set per-transaction via "SET LOCAL app.user_id" (server/db.js);
+    -- NULL when the change came from outside the API (e.g. manual SQL editor runs)
+    current_user_id := NULLIF(current_setting('app.user_id', true), '')::INT;
+
     -- Determine record ID based on table
     IF (TG_OP = 'DELETE') THEN
         IF TG_TABLE_NAME = 'waybills' THEN
@@ -36,8 +40,8 @@ BEGIN
             rec_id := OLD.user_id::TEXT;
         END IF;
         
-        INSERT INTO audit_logs (table_name, operation, record_id, old_data, new_data)
-        VALUES (TG_TABLE_NAME, TG_OP, rec_id, to_jsonb(OLD), NULL);
+        INSERT INTO audit_logs (table_name, operation, record_id, old_data, new_data, changed_by)
+        VALUES (TG_TABLE_NAME, TG_OP, rec_id, to_jsonb(OLD), NULL, current_user_id);
         RETURN OLD;
         
     ELSIF (TG_OP = 'UPDATE') THEN
@@ -49,8 +53,8 @@ BEGIN
             rec_id := NEW.user_id::TEXT;
         END IF;
         
-        INSERT INTO audit_logs (table_name, operation, record_id, old_data, new_data)
-        VALUES (TG_TABLE_NAME, TG_OP, rec_id, to_jsonb(OLD), to_jsonb(NEW));
+        INSERT INTO audit_logs (table_name, operation, record_id, old_data, new_data, changed_by)
+        VALUES (TG_TABLE_NAME, TG_OP, rec_id, to_jsonb(OLD), to_jsonb(NEW), current_user_id);
         RETURN NEW;
         
     ELSIF (TG_OP = 'INSERT') THEN
@@ -62,8 +66,8 @@ BEGIN
             rec_id := NEW.user_id::TEXT;
         END IF;
         
-        INSERT INTO audit_logs (table_name, operation, record_id, old_data, new_data)
-        VALUES (TG_TABLE_NAME, TG_OP, rec_id, NULL, to_jsonb(NEW));
+        INSERT INTO audit_logs (table_name, operation, record_id, old_data, new_data, changed_by)
+        VALUES (TG_TABLE_NAME, TG_OP, rec_id, NULL, to_jsonb(NEW), current_user_id);
         RETURN NEW;
     END IF;
     RETURN NULL;

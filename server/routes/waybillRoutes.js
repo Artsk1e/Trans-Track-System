@@ -47,6 +47,7 @@ router.post(
         data: {
           waybill_id: result.waybill.waybill_id,
           status: 'BOOKED',
+          public_tracking_code: result.waybill.public_tracking_code,
           remaining_sqft: result.remaining_voyage_capacity.remaining_sqft,
           remaining_rooms: result.remaining_voyage_capacity.remaining_rooms
         }

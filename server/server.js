@@ -5,6 +5,13 @@ const rateLimit = require('express-rate-limit');
 require('dotenv').config();
 const pool = require('./db');
 
+// Fail fast in production on a missing/placeholder JWT secret
+const isProd = process.env.NODE_ENV === 'production';
+if (isProd && (!process.env.JWT_SECRET || process.env.JWT_SECRET.includes('change_this') || process.env.JWT_SECRET.includes('super_secret'))) {
+  console.error('FATAL: JWT_SECRET must be set to a strong value in production (openssl rand -hex 32).');
+  process.exit(1);
+}
+
 const app = express();
 
 // 1. Security Headers via Helmet
@@ -50,16 +57,6 @@ app.use('/api/master', masterRoutes);
 // Legacy alias for existing frontend calls
 app.use('/api/operations', gateRoutes);
 
-
-app.get('/api/test-db', async (req, res) => {
-  try {
-    const result = await pool.query('SELECT * FROM waybill_statuses ORDER BY sequence_order ASC');
-    res.json({ success: true, statuses: result.rows });
-  } catch (err) {
-    console.error(err.message);
-    res.status(500).json({ success: false, error: 'Database connection failed' });
-  }
-});
 
 // Centralized Error Handling Middleware
 app.use((err, req, res, next) => {

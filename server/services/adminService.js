@@ -5,7 +5,7 @@ const User = require('../models/User');
 // Service for Admin Role
 const AdminService = {
   async getUsers() {
-    return await User.findAll();
+    return await User.all();
   },
 
   async createUser({ username, password, first_name, last_name, role }) {
