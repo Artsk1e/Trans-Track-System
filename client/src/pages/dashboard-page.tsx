@@ -46,8 +46,15 @@ interface PanelState<T> {
   error: boolean
 }
 
+type PerformanceMetric = 'bookings' | 'revenue' | 'cargo'
+
 const emptyPanel = <T,>(): PanelState<T> => ({ data: [], loading: true, error: false })
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api'
+const performanceMetrics: { value: PerformanceMetric; label: string }[] = [
+  { value: 'cargo', label: 'Cargo space' },
+  { value: 'bookings', label: 'Bookings' },
+  { value: 'revenue', label: 'Revenue' },
+]
 
 async function getRows<T>(path: string, token: string | null): Promise<T[]> {
   const response = await axios.get(`${API_BASE_URL}${path}`, {
@@ -87,6 +94,41 @@ function getStatusDistribution(waybills: AdminWaybill[]): DonutSegment[] {
   return segments
 }
 
+function getVoyageStatusDistribution(voyages: ExecutiveSummary[]): DonutSegment[] {
+  const groups = [
+    { label: 'Scheduled', status: 'SCHEDULED', color: '#2F6FED' },
+    { label: 'Boarding', status: 'BOARDING', color: '#F5822A' },
+    { label: 'Departed', status: 'DEPARTED', color: '#14304F' },
+    { label: 'Arrived', status: 'ARRIVED', color: '#3DC47A' },
+    { label: 'Cancelled', status: 'CANCELLED', color: '#6B7280' },
+  ]
+  const counts = new Map(groups.map(({ label }) => [label, 0]))
+  let other = 0
+
+  for (const voyage of voyages) {
+    const status = normalizedStatus(voyage.voyage_status ?? '')
+    const group = groups.find((candidate) => candidate.status === status)
+    if (group) counts.set(group.label, (counts.get(group.label) ?? 0) + 1)
+    else other += 1
+  }
+
+  const segments = groups.map(({ label, color }) => ({ label, color, value: counts.get(label) ?? 0 }))
+  if (other > 0) segments.push({ label: 'Other', color: '#9CA3AF', value: other })
+  return segments
+}
+
+function getPerformanceValue(voyage: ExecutiveSummary, metric: PerformanceMetric): number {
+  if (metric === 'bookings') return numberValue(voyage.total_bookings)
+  if (metric === 'revenue') return numberValue(voyage.total_revenue)
+  return numberValue(voyage.total_deck_usage)
+}
+
+function formatPerformanceValue(value: number, metric: PerformanceMetric): string {
+  if (metric === 'bookings') return `${value.toLocaleString('en-PH')} bookings`
+  if (metric === 'revenue') return `PHP ${value.toLocaleString('en-PH', { maximumFractionDigits: 0 })}`
+  return `${value.toLocaleString('en-PH', { maximumFractionDigits: 0 })} sqft`
+}
+
 function ErrorPanel({ message, onRetry }: { message: string; onRetry: () => void }) {
   return (
     <div className="rounded-xl border border-error/30 bg-error/5 p-5" role="alert">
@@ -104,6 +146,7 @@ export function DashboardPage() {
   const [shipments, setShipments] = useState(() => emptyPanel<AdminWaybill>())
   const [voyages, setVoyages] = useState(() => emptyPanel<VoyageCapacity>())
   const [activity, setActivity] = useState(() => emptyPanel<AuditActivity>())
+  const [performanceMetric, setPerformanceMetric] = useState<PerformanceMetric>('cargo')
 
   const loadPanel = useCallback(async <T,>(
     path: string,
@@ -117,6 +160,15 @@ export function DashboardPage() {
       setPanel((current) => ({ ...current, loading: false, error: true }))
     }
   }, [token])
+
+  const refreshDashboard = () => {
+    void loadPanel('/executive/summary', setSummary)
+    if (isAdmin) {
+      void loadPanel('/gate/waybills', setShipments)
+      void loadPanel('/master/voyages', setVoyages)
+      void loadPanel('/admin/audit-logs?table=waybills&limit=5', setActivity)
+    }
+  }
 
   useEffect(() => {
     void loadPanel('/executive/summary', setSummary)
@@ -135,6 +187,15 @@ export function DashboardPage() {
   const totalRevenue = summary.data.reduce((sum, voyage) => sum + numberValue(voyage.total_revenue), 0)
   const totalCargoSpace = summary.data.reduce((sum, voyage) => sum + numberValue(voyage.total_deck_usage), 0)
   const statusDistribution = useMemo(() => getStatusDistribution(shipments.data), [shipments.data])
+  const voyageStatusDistribution = useMemo(() => getVoyageStatusDistribution(summary.data), [summary.data])
+  const performanceRows = useMemo(() => summary.data
+    .map((voyage) => ({ voyage, value: getPerformanceValue(voyage, performanceMetric) }))
+    .sort((a, b) => b.value - a.value), [performanceMetric, summary.data])
+  const maxPerformanceValue = Math.max(0, ...performanceRows.map(({ value }) => value))
+  const voyageStatusTotal = voyageStatusDistribution.reduce((sum, status) => sum + status.value, 0)
+  const refreshing = summary.loading || (
+    isAdmin && (shipments.loading || voyages.loading || activity.loading)
+  )
 
   const stats = [
     { icon: 'Truck', label: 'Total Shipments', value: summary.loading ? '—' : summary.error ? 'Unavailable' : shipmentTotal.toLocaleString() },
@@ -145,10 +206,19 @@ export function DashboardPage() {
 
   return (
     <AppPage>
-      <header className="mb-6">
-        <p className="text-sm font-semibold text-navy">TRANS-TRACK · ILIGAN BRANCH</p>
-        <h2 className="mt-1 text-h1">Operations Overview</h2>
-        <p className="mt-2 text-sm text-slate">Shipment activity, voyage capacity, and recent changes.</p>
+      <header className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <p className="text-sm font-semibold text-navy">TRANS-TRACK · ILIGAN BRANCH</p>
+          <h2 className="mt-1 text-h1">Operations Overview</h2>
+          <p className="mt-2 text-sm text-slate">
+            {isAdmin
+              ? 'Shipment activity, voyage capacity, and recent changes.'
+              : 'Live bookings, revenue, and cargo-space analysis by voyage.'}
+          </p>
+        </div>
+        <Button type="button" variant="outline" size="sm" loading={refreshing} onClick={refreshDashboard}>
+          Refresh dashboard
+        </Button>
       </header>
 
       {summary.error && (
@@ -186,9 +256,9 @@ export function DashboardPage() {
           </section>
         )}
 
-        <section className={`card-base p-5 sm:p-6 ${isAdmin ? 'xl:col-span-7' : 'xl:col-span-12'}`} aria-labelledby="voyage-capacity-heading">
+        <section className={`card-base p-5 sm:p-6 ${isAdmin ? 'xl:col-span-7' : 'xl:col-span-12'}`} aria-labelledby="voyage-overview-heading">
           <div className="flex flex-wrap items-start justify-between gap-3">
-            <CardHeader id="voyage-capacity-heading" icon="Ship" title={isAdmin ? 'Voyage Capacity' : 'Voyage Metrics'} className="px-0 pt-0 pb-5" />
+            <CardHeader id="voyage-overview-heading" icon="Ship" title={isAdmin ? 'Voyage Capacity' : 'Shipping Analytics'} className="px-0 pt-0 pb-5" />
             {isAdmin && <Button type="button" variant="ghost" size="sm" onClick={() => navigate('/fleet')}>Manage fleet</Button>}
           </div>
           {isAdmin ? (
@@ -223,16 +293,105 @@ export function DashboardPage() {
                 ))}
               </ul>
             )
+          ) : summary.loading ? (
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(260px,0.65fr)]" role="status" aria-label="Loading shipping analytics">
+              <div className="h-64 animate-pulse rounded-lg bg-page" />
+              <div className="h-64 animate-pulse rounded-lg bg-page" />
+            </div>
+          ) : summary.error ? (
+            <p className="rounded-lg bg-page p-5 text-sm text-slate">Shipping analytics are unavailable. Use Refresh dashboard to try again.</p>
+          ) : summary.data.length === 0 ? (
+            <p className="rounded-lg bg-page p-5 text-sm text-slate">No voyage metrics are available yet.</p>
           ) : (
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-              {summary.data.map((voyage) => (
-                <article key={voyage.voyage_number} className="rounded-xl bg-page p-4">
-                  <h3 className="font-semibold text-heading">{voyage.voyage_number}</h3>
-                  <p className="text-sm text-slate">{voyage.vessel_name} · {voyage.voyage_status}</p>
-                  <p className="mt-2 text-sm text-textPrimary">{numberValue(voyage.total_deck_usage).toLocaleString('en-PH')} sqft cargo booked</p>
-                </article>
-              ))}
-              {!summary.loading && summary.data.length === 0 && <p className="text-sm text-slate">No voyage metrics are available.</p>}
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(260px,0.65fr)]">
+              <div className="min-w-0">
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 className="font-semibold text-heading">Voyage performance</h3>
+                    <p className="mt-1 text-xs text-textMuted">Compare shipping metrics across voyages.</p>
+                  </div>
+                  <div className="flex flex-wrap gap-2" role="group" aria-label="Select shipping metric">
+                    {performanceMetrics.map((metric) => (
+                      <Button
+                        key={metric.value}
+                        type="button"
+                        size="sm"
+                        variant={performanceMetric === metric.value ? 'primary' : 'outline'}
+                        aria-pressed={performanceMetric === metric.value}
+                        onClick={() => setPerformanceMetric(metric.value)}
+                      >
+                        {metric.label}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+                <ul className="divide-y divide-gray-100" aria-label={`${performanceMetrics.find((metric) => metric.value === performanceMetric)?.label} by voyage`}>
+                  {performanceRows.map(({ voyage, value }) => {
+                    const width = maxPerformanceValue > 0 ? (value / maxPerformanceValue) * 100 : 0
+                    return (
+                      <li key={voyage.voyage_number} className="py-3">
+                        <div className="flex flex-wrap items-baseline justify-between gap-2">
+                          <div>
+                            <p className="font-semibold text-heading">{voyage.voyage_number}</p>
+                            <p className="text-xs text-slate">{voyage.vessel_name}</p>
+                          </div>
+                          <span className="text-sm font-semibold tabular-nums text-heading">
+                            {formatPerformanceValue(value, performanceMetric)}
+                          </span>
+                        </div>
+                        <div
+                          className="mt-2 h-2 overflow-hidden rounded-full bg-page"
+                          role="meter"
+                          aria-valuemin={0}
+                          aria-valuemax={maxPerformanceValue || 1}
+                          aria-valuenow={value}
+                          aria-valuetext={formatPerformanceValue(value, performanceMetric)}
+                          aria-label={`${voyage.voyage_number} ${performanceMetrics.find((metric) => metric.value === performanceMetric)?.label}`}
+                        >
+                          <div className="h-full rounded-full bg-brandYellow transition-[width]" style={{ width: `${width}%` }} />
+                        </div>
+                      </li>
+                    )
+                  })}
+                </ul>
+                {performanceMetric === 'cargo' && (
+                  <p className="mt-3 text-xs text-textMuted">Cargo space shows booked deck area, not remaining capacity.</p>
+                )}
+              </div>
+
+              <div className="border-t border-gray-100 pt-5 lg:border-l lg:border-t-0 lg:pl-6 lg:pt-0">
+                <div className="mb-4">
+                  <h3 className="font-semibold text-heading">Voyage status</h3>
+                  <p className="mt-1 text-xs text-textMuted">{voyageStatusTotal.toLocaleString()} voyages</p>
+                </div>
+                <ul className="space-y-4" aria-label="Voyage status distribution">
+                  {voyageStatusDistribution.map((status) => {
+                    const width = voyageStatusTotal > 0 ? (status.value / voyageStatusTotal) * 100 : 0
+                    return (
+                      <li key={status.label}>
+                        <div className="mb-1 flex items-center justify-between gap-3 text-sm">
+                          <span className="flex items-center gap-2 text-textPrimary">
+                            <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: status.color }} aria-hidden="true" />
+                            {status.label}
+                          </span>
+                          <span className="font-semibold tabular-nums text-heading">{status.value.toLocaleString()}</span>
+                        </div>
+                        <div
+                          className="h-2 overflow-hidden rounded-full bg-page"
+                          role="meter"
+                          aria-valuemin={0}
+                          aria-valuemax={Math.max(voyageStatusTotal, 1)}
+                          aria-valuenow={status.value}
+                          aria-valuetext={`${status.value} ${status.label.toLowerCase()} voyages`}
+                          aria-label={`${status.label} voyages`}
+                        >
+                          <div className="h-full rounded-full transition-[width]" style={{ width: `${width}%`, backgroundColor: status.color }} />
+                        </div>
+                      </li>
+                    )
+                  })}
+                </ul>
+              </div>
             </div>
           )}
         </section>
