@@ -13,8 +13,7 @@ class AutoDeductionEngine {
   // Orchestrates the booking of a waybill and automatic capacity deduction atomically.
   // Throws on failure; rolls back entirely (waybill insert + capacity deduction).
   async bookWaybill(waybillData) {
-    return this.pool.withTransaction(async (client) => {
-      // Resolve reference statuses
+    return this.pool.withTransaction(async (client) => {      // Resolve reference statuses
       const bookedStatus = await client.query(
         'SELECT status_id FROM waybill_statuses WHERE status_code = $1', ['BOOKED']
       );
@@ -77,12 +76,12 @@ class AutoDeductionEngine {
         waybill: newWaybill,
         remaining_voyage_capacity: deduction
       };
-    });
+    }, waybillData.created_by_user);
   }
 
   // Cancels a waybill: restores capacity + removes the record, atomically.
   // Only allowed while the waybill is still BOOKED (not yet gate-checked-in / loaded).
-  async cancelWaybill(waybillId) {
+  async cancelWaybill(waybillId, userId) {
     return this.pool.withTransaction(async (client) => {
       const waybill = await Waybill.findWithStatus(waybillId);
       if (!waybill) {
@@ -108,7 +107,7 @@ class AutoDeductionEngine {
         cancelled: waybillId,
         remaining_voyage_capacity: restored
       };
-    });
+    }, userId);
   }
 }
 

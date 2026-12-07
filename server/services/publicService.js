@@ -3,7 +3,9 @@ const DriverLocationPing = require('../models/DriverLocationPing');
 
 // Service for public (no-auth) tracking — exposes minimal waybill info
 const PublicService = {
-  async getWaybillByNumber(waybillNumber) {
+  // Public lookup by the random tracking code (waybill_id is not exposed —
+  // sequential IDs are enumerable). Endpoint contract: /api/public/waybills/:trackingCode
+  async getWaybillByNumber(trackingCode) {
     const query = `
       SELECT
         w.waybill_id AS waybill_number,
@@ -24,18 +26,18 @@ const PublicService = {
       JOIN vessels ves ON v.vessel_id = ves.vessel_id
       JOIN ports p1 ON v.origin_port_id = p1.port_id
       JOIN ports p2 ON v.destination_port_id = p2.port_id
-      WHERE w.waybill_id = $1
+      WHERE w.public_tracking_code = $1
     `;
-    const result = await pool.query(query, [waybillNumber]);
+    const result = await pool.query(query, [trackingCode]);
     if (result.rows.length === 0) return null;
 
     const history = await pool.query(
       `SELECT ws.status_name AS status, sl.location_name, sl.remarks, sl.logged_at
        FROM waybill_status_log sl
        JOIN waybill_statuses ws ON sl.new_status_id = ws.status_id
-       WHERE sl.waybill_id = $1
+       WHERE sl.waybill_id = (SELECT waybill_id FROM waybills WHERE public_tracking_code = $1)
        ORDER BY sl.logged_at ASC`,
-      [waybillNumber]
+      [trackingCode]
     );
 
     return { ...result.rows[0], status_history: history.rows };

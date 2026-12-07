@@ -57,7 +57,7 @@ CREATE TABLE vessels (
     vessel_id SERIAL PRIMARY KEY,
     capacity INT NOT NULL,
     vessel_type vessel_type_enum NOT NULL,
-    vessel_name VARCHAR(100) NOT NULL,
+    vessel_name VARCHAR(100) NOT NULL UNIQUE,
     total_deck_sqft DECIMAL(10,2) NOT NULL,
     total_cabin_rooms INT NOT NULL,
     status vessel_status_enum NOT NULL DEFAULT 'ACTIVE',
@@ -85,7 +85,7 @@ CREATE TABLE waybill_statuses (
 CREATE TABLE clients (
     client_id SERIAL PRIMARY KEY,
     client_type client_type_enum NOT NULL,
-    company_name VARCHAR(150),
+    company_name VARCHAR(150) UNIQUE,
     contact_person VARCHAR(100) NOT NULL,
     phone_number VARCHAR(20) NOT NULL,
     email VARCHAR(100)
@@ -115,6 +115,7 @@ CREATE TABLE voyages (
 
 CREATE TABLE waybills (
     waybill_id VARCHAR(50) PRIMARY KEY,
+    public_tracking_code VARCHAR(24) NOT NULL UNIQUE, -- random code issued to clients (waybill_id is sequential/enumerable)
     voyage_id INT NOT NULL REFERENCES voyages(voyage_id) ON DELETE RESTRICT,
     shipper_id INT NOT NULL REFERENCES clients(client_id) ON DELETE RESTRICT,
     consignee_id INT NOT NULL REFERENCES clients(client_id) ON DELETE RESTRICT,

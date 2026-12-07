@@ -23,13 +23,16 @@ const GateClerkService = {
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
+      // Attribute audit-trigger rows to the acting user (schema/audit_triggers.sql)
+      await client.query(`SET LOCAL app.user_id = '${parseInt(gateClerkId, 10) || ''}'`);
 
       const waybill = await Waybill.findWithStatus(waybillId);
       if (!waybill) {
         throw Object.assign(new Error('Waybill not found'), { statusCode: 404 });
       }
-      if (waybill.status_code === 'GATE_CHECKED_IN') {
-        throw Object.assign(new Error('Truck already checked in for this waybill.'), { statusCode: 409 });
+      // Only cargo still awaiting gate processing can check in
+      if (waybill.status_code !== 'BOOKED') {
+        throw Object.assign(new Error('Only BOOKED waybills can be checked in.'), { statusCode: 409 });
       }
 
       // Single-entry gate constraint: unique waybill_id in truck_arrivals enforces 1:1

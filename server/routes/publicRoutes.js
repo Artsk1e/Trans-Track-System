@@ -5,12 +5,12 @@ const DriverLocationPing = require('../models/DriverLocationPing');
 
 const router = express.Router();
 
-// @route   GET /api/public/waybills/:waybillNumber
-// @desc    Public client tracking (no auth)
+// @route   GET /api/public/waybills/:trackingCode
+// @desc    Public client tracking (no auth) — code issued at booking, not the sequential waybill ID
 // @access  Public
-router.get('/waybills/:waybillNumber', async (req, res, next) => {
+router.get('/waybills/:trackingCode', async (req, res, next) => {
   try {
-    const waybill = await PublicService.getWaybillByNumber(req.params.waybillNumber);
+    const waybill = await PublicService.getWaybillByNumber(req.params.trackingCode);
     if (!waybill) {
       return res.status(404).json({ success: false, error: 'Waybill not found' });
     }

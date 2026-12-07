@@ -17,10 +17,14 @@ pool.on('connect', () => {
 });
 
 // Runs fn(client) inside a single transaction; rolls back and rethrows on error.
-pool.withTransaction = async (fn) => {
+// Pass userId so audit triggers can attribute the change (schema/audit_triggers.sql).
+pool.withTransaction = async (fn, userId) => {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    if (userId) {
+      await client.query(`SET LOCAL app.user_id = '${parseInt(userId, 10) || ''}'`);
+    }
     const result = await fn(client);
     await client.query('COMMIT');
     return result;
