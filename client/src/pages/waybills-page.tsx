@@ -144,6 +144,8 @@ export function WaybillsPage() {
   const [form, setForm] = useState(emptyForm)
   const [errors, setErrors] = useState<Partial<Record<FormField, string>>>({})
   const [notice, setNotice] = useState('')
+  const [createdTrackingCode, setCreatedTrackingCode] = useState('')
+  const [copyMessage, setCopyMessage] = useState('')
   const [bookingClients, setBookingClients] = useState<BookingClient[]>([])
   const [bookingVoyages, setBookingVoyages] = useState<BookingVoyage[]>([])
   const [bookingOptionsLoading, setBookingOptionsLoading] = useState(false)
@@ -289,6 +291,8 @@ export function WaybillsPage() {
     setErrors({})
     setCreationError('')
     setNotice('')
+    setCreatedTrackingCode('')
+    setCopyMessage('')
     setShowNewWaybillDialog(true)
   }
 
@@ -322,7 +326,11 @@ export function WaybillsPage() {
     try {
       const response = await axios.post<{
         success: boolean
-        data?: { waybill_id: string; remaining_sqft: number | string }
+        data?: {
+          waybill_id: string
+          public_tracking_code: string
+          remaining_sqft: number | string
+        }
       }>(`${API_BASE_URL}/waybills`, {
         voyage_id: Number(form.voyageId),
         shipper_id: Number(form.shipperId),
@@ -342,6 +350,8 @@ export function WaybillsPage() {
       setStatusValue('all')
       setCurrentPage(1)
       setReloadKey((key) => key + 1)
+      setCreatedTrackingCode(response.data.data?.public_tracking_code ?? '')
+      setCopyMessage('')
       setNotice(`Waybill ${createdWaybill} was booked. Remaining deck space: ${Number(response.data.data?.remaining_sqft).toLocaleString()} sq.ft.`)
       setShowNewWaybillDialog(false)
     } catch (error) {
@@ -351,11 +361,31 @@ export function WaybillsPage() {
     }
   }
 
+  const handleCopyTrackingCode = async () => {
+    try {
+      await navigator.clipboard.writeText(createdTrackingCode)
+      setCopyMessage('Tracking code copied.')
+    } catch {
+      setCopyMessage('Copy was unavailable. Select and copy the tracking code above.')
+    }
+  }
+
   return (
     <AppPage>
       {notice && (
-        <div className="mb-4 p-3 bg-success-bg/20 border border-success-bg rounded-[var(--radius-control)] text-sm text-success-text" role="status">
-          {notice}
+        <div className="mb-4 rounded-[var(--radius-control)] border border-success-bg bg-success-bg/20 p-3 text-sm text-success-text" role="status">
+          <p>{notice}</p>
+          {createdTrackingCode && (
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <span>
+                Public tracking code: <strong className="select-all">{createdTrackingCode}</strong>
+              </span>
+              <Button type="button" variant="outline" size="sm" onClick={handleCopyTrackingCode}>
+                Copy tracking code
+              </Button>
+            </div>
+          )}
+          {copyMessage && <p className="mt-2 text-sm">{copyMessage}</p>}
         </div>
       )}
 
