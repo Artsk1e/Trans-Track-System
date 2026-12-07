@@ -11,14 +11,10 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog'
 import { TextInput } from '@/components/ui/text-input'
-import { Select } from '@/components/ui/select'
+import { Select, type SelectOption } from '@/components/ui/select'
 import { Button } from '@/components/ui/button'
 import { StatusBadge } from '@/components/ui/status-badge'
-import { vesselSchedules, waybills as initialWaybills, type TrackedWaybill } from '@/lib/mock-data'
-import {
-  nextWaybillNo,
-  normalizeWaybillNo,
-} from '@/lib/waybill-utils'
+import { vesselSchedules } from '@/lib/mock-data'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '@/contexts/auth-context'
@@ -38,27 +34,39 @@ const statusOptions = [
   { value: 'Delivered', label: 'Delivered' },
 ]
 
-const vesselOptions = Array.from(new Set(vesselSchedules.map((s) => s.vessel))).map((name) => ({
-  value: name,
-  label: name,
-}))
-const destinationOptions = ['Cebu', 'Davao', 'Iloilo', 'Zamboanga'].map((name) => ({ value: name, label: name }))
-const cargoTypeOptions = ['Containers', 'Vehicles', 'General Cargo', 'Reefer', 'Heavy Equipment'].map((name) => ({
-  value: name,
-  label: name,
-}))
+const cargoTypeOptions: SelectOption[] = [
+  { value: 'ROLLING_CARGO', label: 'Rolling cargo / vehicles' },
+  { value: 'LOOSE_CARGO', label: 'Loose cargo' },
+  { value: 'CONTAINER', label: 'Container' },
+]
 
 const emptyForm = {
-  waybillNo: '',
-  shipper: '',
-  consignee: '',
-  vessel: vesselOptions[0]?.value ?? '',
-  destination: destinationOptions[0].value,
-  cargoType: cargoTypeOptions[0].value,
+  voyageId: '',
+  shipperId: '',
+  consigneeId: '',
+  cargoType: 'ROLLING_CARGO',
   space: '',
 }
 
 type FormField = keyof typeof emptyForm
+
+interface BookingClient {
+  client_id: number
+  client_type: 'SHIPPER' | 'CONSIGNEE' | 'BOTH'
+  company_name: string | null
+  contact_person: string
+}
+
+interface BookingVoyage {
+  voyage_id: number
+  voyage_number: string
+  vessel_name: string
+  origin_port: string
+  destination_port: string
+  departure: string
+  voyage_status: string
+  remaining_sqft: number | string
+}
 
 interface GateWaybill {
   waybill_id: string
@@ -113,7 +121,7 @@ function getApiErrorMessage(error: unknown): string {
   if (axios.isAxiosError<{ error?: string; message?: string }>(error)) {
     return error.response?.data?.error || error.response?.data?.message || error.message
   }
-  return error instanceof Error ? error.message : 'Could not load waybills.'
+  return error instanceof Error ? error.message : 'The request could not be completed.'
 }
 
 export function WaybillsPage() {
@@ -124,7 +132,6 @@ export function WaybillsPage() {
   const initialQuery = searchParams.get('search') ?? ''
 
   const [waybills, setWaybills] = useState<GateWaybill[]>([])
-  const [localWaybills, setLocalWaybills] = useState<TrackedWaybill[]>(initialWaybills)
   const [waybillValue, setWaybillValue] = useState(initialQuery)
   const [statusValue, setStatusValue] = useState('all')
   const [appliedQuery, setAppliedQuery] = useState(initialQuery.trim())
@@ -137,6 +144,13 @@ export function WaybillsPage() {
   const [form, setForm] = useState(emptyForm)
   const [errors, setErrors] = useState<Partial<Record<FormField, string>>>({})
   const [notice, setNotice] = useState('')
+  const [bookingClients, setBookingClients] = useState<BookingClient[]>([])
+  const [bookingVoyages, setBookingVoyages] = useState<BookingVoyage[]>([])
+  const [bookingOptionsLoading, setBookingOptionsLoading] = useState(false)
+  const [bookingOptionsError, setBookingOptionsError] = useState('')
+  const [bookingOptionsRetryKey, setBookingOptionsRetryKey] = useState(0)
+  const [creating, setCreating] = useState(false)
+  const [creationError, setCreationError] = useState('')
 
   useEffect(() => {
     const controller = new AbortController()
@@ -188,6 +202,67 @@ export function WaybillsPage() {
     return () => clearTimeout(timer)
   }, [waybillValue])
 
+  useEffect(() => {
+    if (!showNewWaybillDialog) return
+    const controller = new AbortController()
+
+    const loadBookingOptions = async () => {
+      if (!token) {
+        setBookingOptionsError('Your session is missing. Please sign in again.')
+        setBookingOptionsLoading(false)
+        return
+      }
+
+      setBookingOptionsLoading(true)
+      setBookingOptionsError('')
+      try {
+        const config = {
+          headers: { Authorization: `Bearer ${token}` },
+          signal: controller.signal,
+        }
+        const [clientsResponse, voyagesResponse] = await Promise.all([
+          axios.get<{ data: BookingClient[] }>(`${API_BASE_URL}/master/clients`, config),
+          axios.get<{ data: BookingVoyage[] }>(`${API_BASE_URL}/master/voyages`, config),
+        ])
+        if (!Array.isArray(clientsResponse.data?.data) || !Array.isArray(voyagesResponse.data?.data)) {
+          throw new Error('The server returned invalid booking options.')
+        }
+        setBookingClients(clientsResponse.data.data)
+        setBookingVoyages(voyagesResponse.data.data)
+      } catch (error) {
+        if (controller.signal.aborted) return
+        setBookingOptionsError(getApiErrorMessage(error))
+      } finally {
+        if (!controller.signal.aborted) setBookingOptionsLoading(false)
+      }
+    }
+
+    void loadBookingOptions()
+    return () => controller.abort()
+  }, [bookingOptionsRetryKey, showNewWaybillDialog, token])
+
+  const bookableVoyages = bookingVoyages.filter((voyage) =>
+    ['SCHEDULED', 'BOARDING'].includes(voyage.voyage_status) &&
+    Number(voyage.remaining_sqft) > 0
+  )
+  const shipperOptions = bookingClients
+    .filter((client) => client.client_type === 'SHIPPER' || client.client_type === 'BOTH')
+    .map((client) => ({
+      value: String(client.client_id),
+      label: client.company_name || client.contact_person,
+    }))
+  const consigneeOptions = bookingClients
+    .filter((client) => client.client_type === 'CONSIGNEE' || client.client_type === 'BOTH')
+    .map((client) => ({
+      value: String(client.client_id),
+      label: client.company_name || client.contact_person,
+    }))
+  const voyageOptions = bookableVoyages.map((voyage) => ({
+    value: String(voyage.voyage_id),
+    label: `${voyage.voyage_number} · ${voyage.vessel_name} · ${voyage.origin_port} to ${voyage.destination_port}`,
+  }))
+  const selectedVoyage = bookableVoyages.find((voyage) => String(voyage.voyage_id) === form.voyageId)
+
   const handleSearch = () => {
     setAppliedQuery(waybillValue.trim())
     setCurrentPage(1)
@@ -206,11 +281,13 @@ export function WaybillsPage() {
   const updateForm = (field: FormField, value: string) => {
     setForm((prev) => ({ ...prev, [field]: value }))
     setErrors((prev) => ({ ...prev, [field]: undefined }))
+    setCreationError('')
   }
 
   const handleNewWaybill = () => {
     setForm(emptyForm)
     setErrors({})
+    setCreationError('')
     setNotice('')
     setShowNewWaybillDialog(true)
   }
@@ -219,41 +296,59 @@ export function WaybillsPage() {
     setShowNewWaybillDialog(false)
   }
 
-  const handleCreate = (e: FormEvent) => {
+  const handleCreate = async (e: FormEvent) => {
     e.preventDefault()
     const next: Partial<Record<FormField, string>> = {}
-    const typedNo = form.waybillNo.trim() ? normalizeWaybillNo(form.waybillNo) : ''
 
-    if (typedNo && localWaybills.some((w) => w.waybillNo === typedNo)) next.waybillNo = 'That waybill number already exists.'
-    if (!form.shipper.trim()) next.shipper = 'Enter the shipper name.'
-    if (!form.consignee.trim()) next.consignee = 'Enter the consignee name.'
+    if (!form.voyageId || !selectedVoyage) next.voyageId = 'Select an available voyage.'
+    if (!form.shipperId) next.shipperId = 'Select a shipper.'
+    if (!form.consigneeId) next.consigneeId = 'Select a consignee.'
     if (!Number.isFinite(Number(form.space)) || Number(form.space) <= 0) next.space = 'Enter the space used in sq.ft.'
+    else if (selectedVoyage && Number(form.space) > Number(selectedVoyage.remaining_sqft)) {
+      next.space = "The requested space exceeds this voyage's remaining deck capacity."
+    }
 
     setErrors(next)
     if (Object.keys(next).length > 0) return
 
-    const waybillNo = typedNo || nextWaybillNo(localWaybills)
-    const schedule = vesselSchedules.find((s) => s.vessel === form.vessel)
-    const created: TrackedWaybill = {
-      waybillNo,
-      vessel: form.vessel,
-      departure: schedule?.departure ?? '',
-      destination: form.destination,
-      status: 'Pending',
-      cargoType: form.cargoType,
-      spaceUsedSqft: Number(form.space),
-      shipper: form.shipper.trim(),
-      consignee: form.consignee.trim(),
-      origin: 'Iligan',
-      stage: 0,
+    if (!token) {
+      setCreationError('Your session is missing. Please sign in again.')
+      return
     }
-    setLocalWaybills((prev) => [created, ...prev])
-    setWaybillValue(waybillNo)
-    setStatusValue('all')
-    setAppliedQuery(waybillNo)
-    setCurrentPage(1)
-    setNotice(`Preview only: ${waybillNo} was added in this browser and was not saved to the server.`)
-    setShowNewWaybillDialog(false)
+
+    setCreating(true)
+    setCreationError('')
+    setNotice('')
+    try {
+      const response = await axios.post<{
+        success: boolean
+        data?: { waybill_id: string; remaining_sqft: number | string }
+      }>(`${API_BASE_URL}/waybills`, {
+        voyage_id: Number(form.voyageId),
+        shipper_id: Number(form.shipperId),
+        consignee_id: Number(form.consigneeId),
+        cargo_type: form.cargoType,
+        cargo_sqft: Number(form.space),
+      }, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      const createdWaybill = response.data?.data?.waybill_id
+      if (!response.data?.success || !createdWaybill) {
+        throw new Error('The server did not return the created waybill number.')
+      }
+
+      setWaybillValue(createdWaybill)
+      setAppliedQuery(createdWaybill)
+      setStatusValue('all')
+      setCurrentPage(1)
+      setReloadKey((key) => key + 1)
+      setNotice(`Waybill ${createdWaybill} was booked. Remaining deck space: ${Number(response.data.data?.remaining_sqft).toLocaleString()} sq.ft.`)
+      setShowNewWaybillDialog(false)
+    } catch (error) {
+      setCreationError(getApiErrorMessage(error))
+    } finally {
+      setCreating(false)
+    }
   }
 
   return (
@@ -327,65 +422,119 @@ export function WaybillsPage() {
           <DialogHeader>
             <DialogTitle>New Waybill</DialogTitle>
             <DialogDescription>
-              Create a new waybill for cargo shipment. Leave the number empty to assign the next one.
+              Select a voyage, shipper, and consignee. The system will generate the waybill number and reserve deck capacity.
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleCreate} className="space-y-4" noValidate>
-            <TextInput
-              label="Waybill Number"
-              id="waybill-number"
-              placeholder="WB-2026-XXX"
-              value={form.waybillNo}
-              onChange={(e) => updateForm('waybillNo', e.target.value)}
-              error={errors.waybillNo}
-            />
-            <TextInput
-              label="Shipper"
-              id="shipper"
-              value={form.shipper}
-              onChange={(e) => updateForm('shipper', e.target.value)}
-              error={errors.shipper}
-            />
-            <TextInput
-              label="Consignee"
-              id="consignee"
-              value={form.consignee}
-              onChange={(e) => updateForm('consignee', e.target.value)}
-              error={errors.consignee}
-            />
-            <Select
-              label="Vessel"
-              id="vessel"
-              options={vesselOptions}
-              value={form.vessel}
-              onChange={(e) => updateForm('vessel', e.target.value)}
-            />
-            <Select
-              label="Destination"
-              id="destination"
-              options={destinationOptions}
-              value={form.destination}
-              onChange={(e) => updateForm('destination', e.target.value)}
-            />
-            <Select
-              label="Cargo Type"
-              id="cargo-type"
-              options={cargoTypeOptions}
-              value={form.cargoType}
-              onChange={(e) => updateForm('cargoType', e.target.value)}
-            />
-            <TextInput
-              label="Space Used (sq.ft)"
-              id="space-used"
-              type="number"
-              placeholder="0"
-              value={form.space}
-              onChange={(e) => updateForm('space', e.target.value)}
-              error={errors.space}
-            />
+            {bookingOptionsError && (
+              <div className="rounded-lg border border-error/30 bg-error/5 p-3" role="alert">
+                <p className="text-sm text-error">{bookingOptionsError}</p>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  className="mt-3"
+                  onClick={() => setBookingOptionsRetryKey((key) => key + 1)}
+                >
+                  Retry loading options
+                </Button>
+              </div>
+            )}
+            {creationError && (
+              <p className="rounded-lg border border-error/30 bg-error/5 p-3 text-sm text-error" role="alert">
+                {creationError}
+              </p>
+            )}
+            {bookingOptionsLoading ? (
+              <div className="h-36 animate-pulse rounded-lg bg-page" role="status" aria-label="Loading booking options" />
+            ) : !bookingOptionsError && (
+              <>
+                <Select
+                  label="Voyage"
+                  id="voyage"
+                  options={voyageOptions}
+                  value={form.voyageId}
+                  placeholder="Select a bookable voyage"
+                  onChange={(e) => updateForm('voyageId', e.target.value)}
+                  error={errors.voyageId}
+                  required
+                  disabled={voyageOptions.length === 0}
+                />
+                {voyageOptions.length === 0 && (
+                  <p className="text-sm text-textMuted" role="status">No scheduled or boarding voyages are available for booking.</p>
+                )}
+                <Select
+                  label="Shipper"
+                  id="shipper"
+                  options={shipperOptions}
+                  value={form.shipperId}
+                  placeholder="Select a shipper"
+                  onChange={(e) => updateForm('shipperId', e.target.value)}
+                  error={errors.shipperId}
+                  required
+                  disabled={shipperOptions.length === 0}
+                />
+                {shipperOptions.length === 0 && (
+                  <p className="text-sm text-textMuted" role="status">No clients are registered as shippers.</p>
+                )}
+                <Select
+                  label="Consignee"
+                  id="consignee"
+                  options={consigneeOptions}
+                  value={form.consigneeId}
+                  placeholder="Select a consignee"
+                  onChange={(e) => updateForm('consigneeId', e.target.value)}
+                  error={errors.consigneeId}
+                  required
+                  disabled={consigneeOptions.length === 0}
+                />
+                {consigneeOptions.length === 0 && (
+                  <p className="text-sm text-textMuted" role="status">No clients are registered as consignees.</p>
+                )}
+                <Select
+                  label="Cargo Type"
+                  id="cargo-type"
+                  options={cargoTypeOptions}
+                  value={form.cargoType}
+                  onChange={(e) => updateForm('cargoType', e.target.value)}
+                  required
+                />
+                <TextInput
+                  label="Space Used (sq.ft)"
+                  id="space-used"
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  placeholder="0"
+                  value={form.space}
+                  onChange={(e) => updateForm('space', e.target.value)}
+                  error={errors.space}
+                  required
+                />
+                {selectedVoyage && (
+                  <p className="text-sm text-textMuted">
+                    Remaining deck space: {Number(selectedVoyage.remaining_sqft).toLocaleString('en-PH')} sq.ft
+                  </p>
+                )}
+              </>
+            )}
             <DialogFooter>
               <Button type="button" variant="ghost" onClick={handleCloseDialog}>Cancel</Button>
-              <Button type="submit" variant="primary">Create Waybill</Button>
+              <Button
+                type="submit"
+                variant="primary"
+                loading={creating}
+                disabled={
+                  creating ||
+                  bookingOptionsLoading ||
+                  Boolean(bookingOptionsError) ||
+                  voyageOptions.length === 0 ||
+                  shipperOptions.length === 0 ||
+                  consigneeOptions.length === 0
+                }
+              >
+                Create Waybill
+              </Button>
             </DialogFooter>
           </form>
         </DialogContent>
