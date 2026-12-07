@@ -1,5 +1,5 @@
 export type BackendRole = 'GATE_CLERK' | 'EXECUTIVE' | 'ADMIN'
-export type FrontendRole = 'STAFF' | 'EXEC' | 'ADMIN'
+export type FrontendRole = 'STAFF' | 'EXEC'
 
 export interface User {
   user_id: string

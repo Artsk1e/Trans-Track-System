@@ -22,9 +22,8 @@ const getStoredToken = () => {
 }
 
 // Maps backend roles to frontend roles for UI decisions
-const getFrontendRole = (backendRole: User['role']): 'STAFF' | 'EXEC' | 'ADMIN' => {
-  if (backendRole === 'ADMIN') return 'ADMIN'
-  return backendRole === 'EXECUTIVE' ? 'EXEC' : 'STAFF'
+const getFrontendRole = (backendRole: User['role']): 'STAFF' | 'EXEC' => {
+  return (backendRole === 'EXECUTIVE' || backendRole === 'ADMIN') ? 'EXEC' : 'STAFF'
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
