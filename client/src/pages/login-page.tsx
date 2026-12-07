@@ -18,9 +18,21 @@ export function LoginPage() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
 
-  // Already logged in: go straight to the right home page.
   if (user) return <Navigate to={HOME_BY_ROLE[getFrontendRole(user.role)]} replace />
 
+  const handleQuickAccess = (role: 'admin' | 'clerk' | 'client') => {
+    if (role === 'admin') {
+      setUsername('admin')
+      setPassword('Tt-bNqaT3Q85mwU')
+    } else if (role === 'clerk') {
+      setUsername('clerk')
+      setPassword('Tt-UbS7w8E7_tGi')
+    } else if (role === 'client') {
+      navigate('/track')
+    }
+  }
+
+  // Already logged in: go straight to the right home page.
   // Pressing Enter submits the form on its own, so no extra key handler is needed.
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
@@ -117,6 +129,41 @@ export function LoginPage() {
           >
             Sign In
           </Button>
+
+          <div className="mt-6 pt-6 border-t border-white/10">
+            <p className="text-sm text-white/40 mb-3 text-center uppercase tracking-wider font-semibold">
+              Quick Demo Access
+            </p>
+            <div className="grid grid-cols-3 gap-3">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => handleQuickAccess('admin')}
+                className="text-xs bg-white/5 border-white/10 hover:bg-white/10"
+              >
+                Admin
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => handleQuickAccess('clerk')}
+                className="text-xs bg-white/5 border-white/10 hover:bg-white/10"
+              >
+                Clerk
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => handleQuickAccess('client')}
+                className="text-xs bg-white/5 border-white/10 hover:bg-white/10"
+              >
+                Client
+              </Button>
+            </div>
+          </div>
         </form>
       </AuthCard>
     </AuthShell>

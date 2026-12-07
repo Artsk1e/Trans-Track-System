@@ -3,16 +3,18 @@ const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 const { body, validationResult } = require('express-validator');
 const User = require('../models/User');
-const { authenticateToken } = require('../middleware/authMiddleware');
+const { authenticateToken, authorizeRoles } = require('../middleware/authMiddleware');
 
 const router = express.Router();
 const JWT_SECRET = process.env.JWT_SECRET || 'super_secret_jwt_key_trans_track';
 
 // @route   POST /api/auth/register
-// @desc    Register a new user (Admin / Restricted utility)
-// @access  Public / Protected
+// @desc    Register a new user (ADMIN only — bootstrap users come from schema seeds)
+// @access  Private (ADMIN)
 router.post(
   '/register',
+  authenticateToken,
+  authorizeRoles('ADMIN'),
   [
     body('username', 'Username is required').not().isEmpty(),
     body('password', 'Password must be 6+ characters long').isLength({ min: 6 }),
@@ -137,7 +139,8 @@ router.post('/refresh', (req, res) => {
   }
 
   try {
-    const decoded = jwt.verify(currentToken, JWT_SECRET, { ignoreExpiration: true });
+    // Expired tokens are NOT refreshable — re-login required.
+    const decoded = jwt.verify(currentToken, JWT_SECRET);
     const newPayload = {
       user_id: decoded.user_id,
       username: decoded.username,

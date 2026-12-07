@@ -30,10 +30,8 @@ const getStoredUser = (): User | null => {
   }
 }
 
-// Maps backend roles to frontend roles for UI decisions
-export const getFrontendRole = (backendRole: User['role']): FrontendRole => {
-  return (backendRole === 'EXECUTIVE' || backendRole === 'ADMIN') ? 'EXEC' : 'STAFF'
-}
+// Keep UI authorization aligned with the backend's three distinct roles.
+export const getFrontendRole = (backendRole: User['role']): FrontendRole => backendRole
 
 // DEMO ACCOUNTS: only active when VITE_DEMO_MODE=true (put it in client/.env.local, which is not committed).
 // They let you click through the screens without the backend. Remove once the real login is connected.

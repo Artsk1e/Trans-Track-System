@@ -6,6 +6,9 @@ import { DashboardPage } from '@/pages/dashboard-page'
 import { DeckAllocationPage } from '@/pages/deck-allocation-page'
 import { TrackPage } from '@/pages/track-page'
 import { SchedulePage } from '@/pages/schedule-page'
+import { FleetPage } from '@/pages/fleet-page'
+import { UsersPage } from '@/pages/users-page'
+import { AuditPage } from '@/pages/audit-page'
 
 function App() {
   return (
@@ -15,15 +18,22 @@ function App() {
       <Route path="/track" element={<TrackPage />} />
       <Route path="/schedule" element={<SchedulePage />} />
 
-      {/* Staff only */}
-      <Route element={<ProtectedRoute allowedRoles={['STAFF']} />}>
+      {/* Operations: gate clerks and admins */}
+      <Route element={<ProtectedRoute allowedRoles={['GATE_CLERK', 'ADMIN']} />}>
         <Route path="/waybills" element={<WaybillsPage />} />
         <Route path="/deck-allocation" element={<DeckAllocationPage />} />
       </Route>
 
-      {/* Executive only */}
-      <Route element={<ProtectedRoute allowedRoles={['EXEC']} />}>
+      {/* Analytics: executives and admins */}
+      <Route element={<ProtectedRoute allowedRoles={['EXECUTIVE', 'ADMIN']} />}>
         <Route path="/dashboard" element={<DashboardPage />} />
+      </Route>
+
+      {/* Admin management */}
+      <Route element={<ProtectedRoute allowedRoles={['ADMIN']} />}>
+        <Route path="/fleet" element={<FleetPage />} />
+        <Route path="/users" element={<UsersPage />} />
+        <Route path="/audit" element={<AuditPage />} />
       </Route>
 
       {/* Root route shows login page */}

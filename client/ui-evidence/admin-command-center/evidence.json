@@ -1,0 +1,51 @@
+{
+  "contract": "docs/superpowers/specs/2026-12-06-admin-command-center-ui-design.md; client-only implementation, existing APIs, no live database writes",
+  "targetViewports": ["390x844", "768x1024", "1440x900"],
+  "accessibility": {
+    "status": "pass",
+    "evidence": "Playwright axe-core checks reported zero violations for Dashboard, Fleet Registry, User Management, and Audit Logs; keyboard and labeled scroll-region semantics were reviewed in the rendered desktop and mobile runs."
+  },
+  "responsive": {
+    "status": "pass",
+    "evidence": "Playwright rendered the dashboard at 390x844, 768x1024, and 1440x900; document width did not exceed viewport width. Mobile and desktop admin-console suites passed. Tablet device project could not launch because the host is missing Playwright system libraries; exact 768x1024 Chromium viewport was exercised in the desktop project."
+  },
+  "contentStates": {
+    "loading": {
+      "status": "pass",
+      "evidence": "A delayed voyage request kept the labeled Voyage Capacity loading status visible until the response resolved."
+    },
+    "empty": {
+      "status": "pass",
+      "evidence": "Empty API fixtures showed next-step messages for vessels, ports, users, and audit records rather than blank panels; the shared Notifications dialog shows a truthful empty state with no sample shipment alerts."
+    },
+    "error": {
+      "status": "pass",
+      "evidence": "Failed dashboard, Fleet, user-list, registration, and audit requests produced visible error feedback and retry actions where retry is supported. Live Admin user-list GET returned 500 and the UI displayed its retry error state."
+    },
+    "partial": {
+      "status": "pass",
+      "evidence": "When a voyage response omitted remaining capacity, the dashboard displayed Capacity unavailable instead of substituting cargo-used sqft."
+    },
+    "success": {
+      "status": "pass",
+      "evidence": "Mocked successful vessel creation, port update, staff registration, and read-only dashboard/audit fixtures updated the visible client UI. No live write endpoint was invoked."
+    },
+    "permission": {
+      "status": "pass",
+      "evidence": "Synthetic ADMIN, EXECUTIVE, and GATE_CLERK client sessions showed their expected menus and client-side redirects. Backend authorization was not changed; live API permission behavior was not retested here."
+    }
+  },
+  "renderedEvidence": [
+    { "viewport": "390x844", "artifact": "dashboard-390x844.png", "observation": "Admin dashboard stacks KPI, lifecycle chart, voyage card, and recent activity vertically without page-level horizontal overflow." },
+    { "viewport": "768x1024", "artifact": "dashboard-768x1024.png", "observation": "Dashboard chart legend and KPI grid reflow at tablet width; no page-level horizontal overflow." },
+    { "viewport": "1440x900", "artifact": "dashboard-1440x900.png", "observation": "Desktop dashboard presents KPIs, status distribution, voyage capacity, and recent activity beside the role-aware sidebar." },
+    { "viewport": "1440x900", "artifact": "fleet-1440x900.png", "observation": "Fleet Registry shows a distinct vessel list with create/edit-status controls and soft registry state." },
+    { "viewport": "1440x900", "artifact": "users-1440x900.png", "observation": "User Management shows staff rows, role filter, and account creation action." },
+    { "viewport": "1440x900", "artifact": "audit-1440x900.png", "observation": "Audit Logs shows timestamp, record, table, action, actor, and table/search filters." }
+  ],
+  "knownLimits": [
+    "The existing GET /api/admin/users endpoint returned HTTP 500 in the read-only live API smoke test. The client handles this with a visible retry state; server changes were explicitly out of scope.",
+    "Fleet/user write paths were verified only with mocked Playwright responses to avoid mutating live data.",
+    "The tablet Playwright device profile could not launch because a host system library is missing."
+  ]
+}

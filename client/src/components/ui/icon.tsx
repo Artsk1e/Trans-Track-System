@@ -1,4 +1,4 @@
-import { Ship, Box, Truck, ChevronDown, ChevronRight, ChevronLeft, Menu, Bell, UserCircle, LogOut, Home, FileEdit, BarChart2, PieChart, Download, Eye, EyeOff, Search, Plus, Info, Clock, CheckCircle } from 'lucide-react'
+import { Ship, Box, Truck, ChevronDown, ChevronRight, ChevronLeft, Menu, Bell, UserCircle, LogOut, Home, FileEdit, BarChart2, PieChart, Download, Eye, EyeOff, Search, Plus, Info, Clock, CheckCircle, DollarSign } from 'lucide-react'
 import type { LucideIcon, LucideProps } from 'lucide-react'
 import { forwardRef } from 'react'
 import type { Ref } from 'react'
@@ -30,6 +30,7 @@ const iconMap: Record<string, LucideIcon> = {
   FileEdit,
   BarChart: BarChart2,
   Pie: PieChart,
+  DollarSign,
   Download,
   Eye,
   EyeOff,

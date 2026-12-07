@@ -1,4 +1,5 @@
 const { BaseAuditEntity } = require('./baseEntity');
+const crypto = require('crypto');
 const pool = require('../db');
 const WaybillStatusLog = require('./WaybillStatusLog');
 
@@ -43,16 +44,19 @@ class Waybill extends BaseAuditEntity {
   static async create(client, data) {
     const conn = client || pool;
     const waybillId = await Waybill.generateWaybillId(conn);
+    // Random code for public tracking — the sequential waybill_id must not be
+    // the public-facing key (enumerable). DDL pending: waybills.public_tracking_code
+    const publicTrackingCode = crypto.randomBytes(12).toString('hex');
     const r = await conn.query(
       `INSERT INTO waybills (
-         waybill_id, voyage_id, shipper_id, consignee_id, current_status_id,
+         waybill_id, public_tracking_code, voyage_id, shipper_id, consignee_id, current_status_id,
          payment_status_id, cargo_description, quantity, total_weight_kg,
          cargo_type, cargo_sqft, booked_rooms, freight_charge, vehicle_plate,
          payment_mode, official_receipt_no
-       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
        RETURNING *`,
       [
-        waybillId, data.voyage_id, data.shipper_id, data.consignee_id,
+        waybillId, publicTrackingCode, data.voyage_id, data.shipper_id, data.consignee_id,
         data.current_status_id, data.payment_status_id, data.cargo_description || null,
         data.quantity || 1, data.total_weight_kg || null, data.cargo_type,
         data.cargo_sqft, data.booked_rooms || 0, data.freight_charge ?? null,
@@ -60,6 +64,12 @@ class Waybill extends BaseAuditEntity {
       ]
     );
     return new Waybill(r.rows[0]);
+  }
+
+  static async delete(waybillId, client) {
+    const conn = client || pool;
+    const r = await conn.query('DELETE FROM waybills WHERE waybill_id = $1', [waybillId]);
+    return r.rowCount;
   }
 
   // computeFreight() from the class diagram
@@ -80,11 +90,29 @@ class Waybill extends BaseAuditEntity {
       if (own) await conn.query('BEGIN');
 
       const cur = await conn.query(
-        'SELECT current_status_id FROM waybills WHERE waybill_id = $1 FOR UPDATE',
+        `SELECT w.current_status_id, os.sequence_order AS old_seq
+         FROM waybills w
+         JOIN waybill_statuses os ON os.status_id = w.current_status_id
+         WHERE w.waybill_id = $1 FOR UPDATE OF w`,
         [this.waybill_id]
       );
       if (cur.rows.length === 0) {
         throw Object.assign(new Error('Waybill not found'), { statusCode: 404 });
+      }
+
+      // Lifecycle guard: cargo never moves backwards in the lifecycle
+      // (check-in/load legitimately skip EN_ROUTE/STAGED, so forward-only, not +1)
+      const newSeq = (await conn.query(
+        'SELECT sequence_order FROM waybill_statuses WHERE status_id = $1',
+        [newStatusId]
+      )).rows[0]?.sequence_order;
+      if (newSeq == null) {
+        throw Object.assign(new Error('Invalid status'), { statusCode: 400 });
+      }
+      if (Number(newSeq) <= Number(cur.rows[0].old_seq)) {
+        throw Object.assign(
+          new Error('Status can only move forward in the lifecycle.'), { statusCode: 409 }
+        );
       }
 
       await conn.query(

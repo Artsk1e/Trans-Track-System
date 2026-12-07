@@ -6,7 +6,7 @@ import { Icon } from '@/components/ui/icon'
 import { BrandLogo } from '../ui/brand-logo'
 
 export interface SidebarProps {
-  role: 'STAFF' | 'EXEC'
+  role: 'GATE_CLERK' | 'EXECUTIVE' | 'ADMIN'
   activeRoute: string
   onNavigate: (route: string) => void
   onLogout: () => void
@@ -16,12 +16,20 @@ export interface SidebarProps {
 }
 
 const navItems = {
-  STAFF: [
+  GATE_CLERK: [
     { route: '/waybills', icon: 'FileText' as const, label: 'Waybills' },
     { route: '/deck-allocation', icon: 'Truck' as const, label: 'Deck Allocation' },
   ],
-  EXEC: [
+  EXECUTIVE: [
     { route: '/dashboard', icon: 'BarChart' as const, label: 'Dashboard' },
+  ],
+  ADMIN: [
+    { route: '/dashboard', icon: 'BarChart' as const, label: 'Dashboard' },
+    { route: '/waybills', icon: 'FileText' as const, label: 'Waybills' },
+    { route: '/deck-allocation', icon: 'Truck' as const, label: 'Deck Allocation' },
+    { route: '/fleet', icon: 'Ship' as const, label: 'Fleet Registry' },
+    { route: '/users', icon: 'Users' as const, label: 'User Management' },
+    { route: '/audit', icon: 'Shield' as const, label: 'Audit Logs' },
   ],
 }
 
@@ -58,8 +66,6 @@ export const Sidebar = forwardRef<HTMLDivElement, SidebarProps>(
           style={{
             backgroundImage: "linear-gradient(rgba(18, 41, 74, 0.86), rgba(18, 41, 74, 0.86)), url('/assets/icons/boatbg1.png')",
           }}
-          role="navigation"
-          aria-label="Main navigation"
         >
           {/* Logo */}
           <div className="flex items-center justify-between h-[80px] px-4 border-b border-white/10">

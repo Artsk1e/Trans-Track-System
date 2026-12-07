@@ -1,15 +1,16 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom'
-import { useAuth, getFrontendRole } from '@/contexts/auth-context'
-import type { FrontendRole } from '@/types/auth'
+import { useAuth } from '@/contexts/auth-context'
+import type { BackendRole } from '@/types/auth'
 
 // Where each role starts, and where they go if they open a page that is not theirs.
-export const HOME_BY_ROLE: Record<FrontendRole, string> = {
-  STAFF: '/waybills',
-  EXEC: '/dashboard',
+export const HOME_BY_ROLE: Record<BackendRole, string> = {
+  ADMIN: '/dashboard',
+  EXECUTIVE: '/dashboard',
+  GATE_CLERK: '/waybills',
 }
 
 interface ProtectedRouteProps {
-  allowedRoles?: FrontendRole[]
+  allowedRoles?: BackendRole[]
 }
 
 // Logged-out visitors go to /login. This only hides pages in the browser;
@@ -24,9 +25,8 @@ export function ProtectedRoute({ allowedRoles }: ProtectedRouteProps) {
     return <Navigate to="/login" replace state={{ from: location }} />
   }
 
-  const role = getFrontendRole(user.role)
-  if (allowedRoles && !allowedRoles.includes(role)) {
-    return <Navigate to={HOME_BY_ROLE[role]} replace />
+  if (allowedRoles && !allowedRoles.includes(user.role)) {
+    return <Navigate to={HOME_BY_ROLE[user.role]} replace />
   }
 
   return <Outlet />

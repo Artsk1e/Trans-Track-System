@@ -16,4 +16,24 @@ pool.on('connect', () => {
   console.log('Connected to the Trans-Track PostgreSQL database successfully.');
 });
 
+// Runs fn(client) inside a single transaction; rolls back and rethrows on error.
+// Pass userId so audit triggers can attribute the change (schema/audit_triggers.sql).
+pool.withTransaction = async (fn, userId) => {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    if (userId) {
+      await client.query(`SET LOCAL app.user_id = '${parseInt(userId, 10) || ''}'`);
+    }
+    const result = await fn(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (err) {
+    try { await client.query('ROLLBACK'); } catch { /* connection already dead; keep original error */ }
+    throw err;
+  } finally {
+    client.release();
+  }
+};
+
 module.exports = pool;

@@ -46,21 +46,25 @@ const OicService = {
     try {
       await client.query('BEGIN');
 
-      const loadedStatusId = (await client.query(
-        'SELECT status_id FROM waybill_statuses WHERE status_code = $1',
+      const loadedStatus = (await client.query(
+        'SELECT status_id, sequence_order FROM waybill_statuses WHERE status_code = $1',
         ['LOADED']
-      )).rows[0]?.status_id;
+      )).rows[0];
+      const loadedStatusId = loadedStatus?.status_id;
       if (!loadedStatusId) {
         throw Object.assign(new Error('LOADED status not found'), { statusCode: 500 });
       }
 
       const loaded = [];
       for (const wid of waybillIds) {
+        // Lifecycle guard: only waybills not already at/past LOADED can be loaded
         const upd = await client.query(
-          `UPDATE waybills SET current_status_id = $1
-           WHERE waybill_id = $2 AND voyage_id = $3
-           RETURNING waybill_id`,
-          [loadedStatusId, wid, voyageId]
+          `UPDATE waybills w SET current_status_id = $1
+           FROM waybill_statuses ws
+           WHERE w.waybill_id = $2 AND w.voyage_id = $3
+             AND w.current_status_id = ws.status_id AND ws.sequence_order < $4
+           RETURNING w.waybill_id`,
+          [loadedStatusId, wid, voyageId, loadedStatus.sequence_order]
         );
         if (upd.rows.length > 0) {
           await WaybillStatusLog.create(client, {
