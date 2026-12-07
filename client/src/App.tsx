@@ -18,15 +18,19 @@ function App() {
       <Route path="/track" element={<TrackPage />} />
       <Route path="/schedule" element={<SchedulePage />} />
 
-      {/* Staff only */}
-      <Route element={<ProtectedRoute allowedRoles={['STAFF']} />}>
+      {/* Operations: gate clerks and admins */}
+      <Route element={<ProtectedRoute allowedRoles={['GATE_CLERK', 'ADMIN']} />}>
         <Route path="/waybills" element={<WaybillsPage />} />
         <Route path="/deck-allocation" element={<DeckAllocationPage />} />
       </Route>
 
-      {/* Executive/Admin only */}
-      <Route element={<ProtectedRoute allowedRoles={['EXEC']} />}>
+      {/* Analytics: executives and admins */}
+      <Route element={<ProtectedRoute allowedRoles={['EXECUTIVE', 'ADMIN']} />}>
         <Route path="/dashboard" element={<DashboardPage />} />
+      </Route>
+
+      {/* Admin management */}
+      <Route element={<ProtectedRoute allowedRoles={['ADMIN']} />}>
         <Route path="/fleet" element={<FleetPage />} />
         <Route path="/users" element={<UsersPage />} />
         <Route path="/audit" element={<AuditPage />} />

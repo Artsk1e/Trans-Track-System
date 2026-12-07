@@ -12,27 +12,12 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 
-interface Notice {
-  id: number
-  text: string
-  time: string
-  read: boolean
-}
-
-// TODO(backend): load real notifications from the API.
-const initialNotices: Notice[] = [
-  { id: 1, text: 'WB-2026-002 is delayed. Departure moved to 12/08/2026 18:00.', time: '10 min ago', read: false },
-  { id: 2, text: 'WB-2026-006 is waiting for deck space on MV Trans Asia 2.', time: '1 hour ago', read: false },
-  { id: 3, text: 'New waybill WB-2026-004 was created for MV Trans Asia 1.', time: 'Yesterday', read: true },
-]
-
 // Wraps a page in AppShell and connects it to the logged-in user:
 // real navigation, logout, user name, role, notifications and profile.
 export function AppPage({ children }: { children: ReactNode }) {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
   const { pathname } = useLocation()
-  const [notices, setNotices] = useState<Notice[]>(initialNotices)
   const [noticesOpen, setNoticesOpen] = useState(false)
   const [profileOpen, setProfileOpen] = useState(false)
 
@@ -40,7 +25,6 @@ export function AppPage({ children }: { children: ReactNode }) {
 
   const role = getFrontendRole(user.role)
   const fullName = `${user.first_name} ${user.last_name}`.trim() || user.username
-  const unread = notices.filter((notice) => !notice.read).length
 
   const handleLogout = () => {
     logout()
@@ -57,7 +41,6 @@ export function AppPage({ children }: { children: ReactNode }) {
         onLogout={handleLogout}
         onNotificationClick={() => setNoticesOpen(true)}
         onProfileClick={() => setProfileOpen(true)}
-        unreadNotifications={unread}
       >
         {children}
       </AppShell>
@@ -66,29 +49,9 @@ export function AppPage({ children }: { children: ReactNode }) {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Notifications</DialogTitle>
-            <DialogDescription>
-              {unread > 0 ? `${unread} unread` : 'You are all caught up.'}
-            </DialogDescription>
+            <DialogDescription>No notifications are available yet.</DialogDescription>
           </DialogHeader>
-          <ul className="space-y-3">
-            {notices.map((notice) => (
-              <li key={notice.id} className="border-b border-gold-line pb-3 last:border-0">
-                <p className={notice.read ? 'text-sm text-textMuted' : 'text-sm font-semibold text-heading'}>
-                  {notice.text}
-                </p>
-                <p className="text-xs text-textMuted">{notice.time}</p>
-              </li>
-            ))}
-          </ul>
-          <DialogFooter>
-            <Button
-              variant="secondary"
-              onClick={() => setNotices((list) => list.map((notice) => ({ ...notice, read: true })))}
-              disabled={unread === 0}
-            >
-              Mark all as read
-            </Button>
-          </DialogFooter>
+          <p className="rounded-lg bg-page p-4 text-sm text-slate" role="status">No notifications yet. Operational alerts will appear here when available.</p>
         </DialogContent>
       </Dialog>
 

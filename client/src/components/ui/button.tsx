@@ -3,7 +3,7 @@ import { forwardRef } from 'react'
 import { cn } from '@/lib/utils'
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: 'primary' | 'secondary' | 'ghost' | 'link' | 'danger'
+  variant?: 'primary' | 'secondary' | 'ghost' | 'link' | 'danger' | 'outline'
   size?: 'sm' | 'md' | 'lg' | 'full-width'
   loading?: boolean
 }
@@ -14,6 +14,7 @@ const variantStyles = {
   ghost: 'bg-transparent text-heading hover:bg-page focus-visible:ring-brandYellow',
   link: 'bg-transparent text-gold-link hover:underline focus-visible:ring-brandYellow px-0',
   danger: 'bg-error text-white hover:bg-error/90 focus-visible:ring-brandYellow',
+  outline: 'border border-inputBorder bg-transparent text-navy hover:bg-page focus-visible:ring-brandYellow',
 }
 
 const sizeStyles = {

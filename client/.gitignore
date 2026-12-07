@@ -15,6 +15,10 @@ dist-ssr
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
+
+# Playwright transient outputs
+playwright-report
+test-results
 .idea
 .DS_Store
 *.suo

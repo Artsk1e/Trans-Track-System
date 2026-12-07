@@ -1,85 +1,147 @@
 import { AppPage } from '@/layouts/app-page'
 import { CardHeader } from '@/components/molecules/card-header'
-import { useState, useEffect } from 'react'
+import { Button } from '@/components/ui/button'
+import { Select } from '@/components/ui/select'
+import { TextInput } from '@/components/ui/text-input'
+import { useAuth } from '@/contexts/auth-context'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import axios from 'axios'
 
 interface AuditLog {
   audit_id: number
   table_name: string
   operation: string
-  record_id: string
-  operator: string
+  record_id: string | null
+  changed_by: string | null
   changed_at: string
+  old_data: unknown
+  new_data: unknown
+}
+
+const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api'
+const sensitiveField = /^(password_hash|public_tracking_code|temp_gps_token)$/i
+
+function redactSensitive(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(redactSensitive)
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value).filter(([key]) => !sensitiveField.test(key)).map(([key, child]) => [key, redactSensitive(child)])
+    )
+  }
+  return value
+}
+
+function formatJson(value: unknown) {
+  if (value == null) return 'No data'
+  return JSON.stringify(redactSensitive(value), null, 2)
 }
 
 export function AuditPage() {
+  const { token } = useAuth()
   const [logs, setLogs] = useState<AuditLog[]>([])
   const [loading, setLoading] = useState(true)
-  const [filter, setFilter] = useState('')
+  const [error, setError] = useState('')
+  const [tableFilter, setTableFilter] = useState('')
+  const [search, setSearch] = useState('')
+  const [expandedId, setExpandedId] = useState<number | null>(null)
 
-  const fetchLogs = async () => {
+  const loadLogs = useCallback(async () => {
+    const query = new URLSearchParams({ limit: '50' })
+    if (tableFilter) query.set('table', tableFilter)
     try {
-      const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api'
-      const url = filter ? `${API_BASE_URL}/admin/audit-logs?table=${filter}` : `${API_BASE_URL}/admin/audit-logs`
-      const res = await axios.get(url, {
-        headers: { Authorization: `Bearer ${localStorage.getItem('auth_token')}` }
+      const response = await axios.get(`${API_BASE_URL}/admin/audit-logs?${query}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
       })
-      setLogs(res.data.data)
-    } catch (err) {
-      console.error('Failed to fetch logs:', err)
+      setLogs(Array.isArray(response.data?.data) ? response.data.data : [])
+      setExpandedId(null)
+    } catch {
+      setError('Could not load audit logs. Try again.')
     } finally {
       setLoading(false)
     }
-  }
+  }, [tableFilter, token])
 
   useEffect(() => {
-    fetchLogs()
-  }, [filter])
+    void loadLogs()
+  }, [loadLogs])
+
+  const filteredLogs = useMemo(() => {
+    const query = search.trim().toLowerCase()
+    if (!query) return logs
+    return logs.filter((log) => [log.table_name, log.operation, log.record_id, log.changed_by]
+      .some((value) => value?.toLowerCase().includes(query)))
+  }, [logs, search])
 
   return (
     <AppPage>
-      <div className="card-base p-6">
-        <div className="flex justify-between items-center mb-6">
-          <CardHeader icon="Shield" title="Audit Logs" className="p-0" />
-          <select 
-            className="bg-white/5 border border-white/10 rounded-md p-2 text-sm text-white"
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-          >
-            <option value="">All Tables</option>
-            <option value="waybills">Waybills</option>
-            <option value="voyages">Voyages</option>
-            <option value="users">Users</option>
-          </select>
+      <header className="mb-6">
+        <p className="text-sm font-semibold text-navy">ADMINISTRATION</p>
+        <h2 className="mt-1 text-h1">Change history</h2>
+        <p className="mt-2 text-sm text-slate">Review recent changes and the staff account that made them.</p>
+      </header>
+
+      <section className="card-base p-5 sm:p-6" aria-label="Audit activity">
+        <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
+          <CardHeader icon="FileEdit" title="Recent activity" className="px-0 pt-0" />
+          <div className="grid w-full grid-cols-1 gap-3 sm:w-auto sm:grid-cols-2">
+            <Select
+              label="Table"
+              value={tableFilter}
+              onChange={(event) => { setLoading(true); setError(''); setTableFilter(event.target.value) }}
+              options={[
+                { value: '', label: 'All tables' },
+                { value: 'waybills', label: 'Waybills' },
+                { value: 'voyages', label: 'Voyages' },
+                { value: 'users', label: 'Users' },
+              ]}
+            />
+            <TextInput label="Search loaded logs" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Record, action, actor" />
+          </div>
         </div>
 
-        <div className="border border-white/10 rounded-lg overflow-hidden">
-          <table className="w-full text-left text-sm text-white/80">
-            <thead className="bg-white/5 uppercase">
-              <tr>
-                <th className="p-4">Time</th>
-                <th className="p-4">Table</th>
-                <th className="p-4">Action</th>
-                <th className="p-4">Record ID</th>
-                <th className="p-4">Operator</th>
-              </tr>
-            </thead>
-            <tbody>
-              {loading ? (
-                <tr><td colSpan={5} className="p-4 text-center">Loading logs...</td></tr>
-              ) : logs.map(log => (
-                <tr key={log.audit_id} className="border-t border-white/10 hover:bg-white/5">
-                  <td className="p-4 font-mono">{new Date(log.changed_at).toLocaleString()}</td>
-                  <td className="p-4 font-semibold">{log.table_name}</td>
-                  <td className="p-4">{log.operation}</td>
-                  <td className="p-4">{log.record_id}</td>
-                  <td className="p-4">{log.operator || 'SYSTEM'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+        {error ? (
+          <div className="rounded-lg border border-error/30 bg-error/5 p-4" role="alert">
+            <p className="text-sm text-textPrimary">{error}</p>
+            <Button type="button" variant="secondary" size="sm" className="mt-3" aria-label="Retry audit logs" onClick={() => { setLoading(true); setError(''); void loadLogs() }}>Retry</Button>
+          </div>
+        ) : loading ? (
+          <div className="h-44 animate-pulse rounded-lg bg-page" role="status" aria-label="Loading audit logs" />
+        ) : filteredLogs.length === 0 ? (
+          <p className="rounded-lg bg-page p-5 text-sm text-slate" role="status">{logs.length ? 'No loaded audit entries match this search.' : 'No audit activity has been recorded yet.'}</p>
+        ) : (
+          <>
+            <div className="overflow-x-auto" role="region" aria-label="Audit logs table" tabIndex={0}>
+              <table className="w-full min-w-[760px] text-left text-sm">
+                <thead><tr className="border-b border-gold-line text-slate"><th scope="col" className="px-3 py-3">Time</th><th scope="col" className="px-3 py-3">Record</th><th scope="col" className="px-3 py-3">Table</th><th scope="col" className="px-3 py-3">Action</th><th scope="col" className="px-3 py-3">Actor</th><th scope="col" className="px-3 py-3 text-right">Details</th></tr></thead>
+                <tbody>{filteredLogs.map((log) => (
+                  <tr key={log.audit_id} className="border-b border-gray-100 last:border-0">
+                    <td className="whitespace-nowrap px-3 py-4 text-xs text-slate">{Number.isNaN(Date.parse(log.changed_at)) ? 'Time unavailable' : new Date(log.changed_at).toLocaleString()}</td>
+                    <td className="px-3 py-4 font-medium text-heading">{log.record_id || '—'}</td>
+                    <td className="px-3 py-4 text-textPrimary">{log.table_name}</td>
+                    <td className="px-3 py-4 text-textPrimary">{log.operation}</td>
+                    <td className="px-3 py-4 text-textPrimary">{log.changed_by || 'Unknown actor'}</td>
+                    <td className="px-3 py-4 text-right">
+                      <Button type="button" variant="ghost" size="sm" aria-expanded={expandedId === log.audit_id} aria-controls={`audit-detail-${log.audit_id}`} aria-label={`${expandedId === log.audit_id ? 'Hide' : 'View'} details for ${log.record_id || 'audit record'}`} onClick={() => setExpandedId(expandedId === log.audit_id ? null : log.audit_id)}>
+                        {expandedId === log.audit_id ? 'Hide details' : 'View details'}
+                      </Button>
+                    </td>
+                  </tr>
+                ))}</tbody>
+              </table>
+            </div>
+            <p className="mt-3 text-xs text-slate">Showing up to 50 recent entries. Search filters this loaded set.</p>
+            {filteredLogs.filter((log) => log.audit_id === expandedId).map((log) => (
+              <section key={log.audit_id} id={`audit-detail-${log.audit_id}`} className="mt-4 rounded-xl bg-page p-4" aria-label={`Change details for ${log.record_id || 'audit record'}`}>
+                <h3 className="text-sm font-semibold text-heading">Before and after</h3>
+                <div className="mt-3 grid grid-cols-1 gap-4 lg:grid-cols-2">
+                  <div><h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate">Before</h4><pre className="max-h-64 overflow-auto rounded-lg bg-white p-3 text-xs text-textPrimary">{formatJson(log.old_data)}</pre></div>
+                  <div><h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate">After</h4><pre className="max-h-64 overflow-auto rounded-lg bg-white p-3 text-xs text-textPrimary">{formatJson(log.new_data)}</pre></div>
+                </div>
+              </section>
+            ))}
+          </>
+        )}
+      </section>
     </AppPage>
   )
 }
