@@ -9,12 +9,6 @@ import axios from 'axios'
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api'
 
 type BackendRole = 'GATE_CLERK' | 'EXECUTIVE' | 'ADMIN'
-type FrontendRole = 'STAFF' | 'EXEC'
-
-// Maps backend roles to frontend roles
-const mapRole = (backendRole: BackendRole): FrontendRole => {
-  return (backendRole === 'EXECUTIVE' || backendRole === 'ADMIN') ? 'EXEC' : 'STAFF'
-}
 
 export function LoginPage() {
   const [username, setUsername] = useState('')
@@ -45,8 +39,9 @@ export function LoginPage() {
         localStorage.setItem('auth_token', token)
 
         // Map backend role to frontend role for redirect
-        const frontendRole = mapRole(user.role)
-        if (frontendRole === 'EXEC') {
+        if (user.role === 'ADMIN') {
+          window.location.href = '/admin'
+        } else if (user.role === 'EXECUTIVE') {
           window.location.href = '/dashboard'
         } else {
           window.location.href = '/waybills'

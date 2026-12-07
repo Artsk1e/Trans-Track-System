@@ -7,7 +7,7 @@ import { useState, useRef, useEffect } from 'react'
 
 export interface TopBarProps {
   title: string
-  role: 'STAFF' | 'EXEC'
+  role: 'STAFF' | 'EXEC' | 'ADMIN'
   userName: string
   unreadNotifications?: number
   onNotificationClick?: () => void

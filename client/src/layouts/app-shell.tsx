@@ -6,7 +6,7 @@ import { Icon } from '@/components/ui/icon'
 
 export interface AppShellProps {
   children: ReactNode
-  role: 'STAFF' | 'EXEC'
+  role: 'STAFF' | 'EXEC' | 'ADMIN'
   activeRoute: string
   userName: string
   onNavigate: (route: string) => void
@@ -40,7 +40,7 @@ export function AppShell({
 
       <div className="flex-1 flex flex-col min-w-0 lg:ml-[var(--sidebar-width)]">
         <TopBar
-          title={activeRoute === '/waybills' ? 'Waybills' : activeRoute === '/deck-allocation' ? 'Deck Allocation' : 'Dashboard'}
+          title={activeRoute === '/waybills' ? 'Waybills' : activeRoute === '/deck-allocation' ? 'Deck Allocation' : activeRoute === '/admin' ? 'Admin Console' : 'Dashboard'}
           role={role}
           userName={userName}
           unreadNotifications={unreadNotifications}

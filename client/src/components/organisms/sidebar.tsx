@@ -6,7 +6,7 @@ import { Icon } from '@/components/ui/icon'
 import { BrandLogo } from '../ui/brand-logo'
 
 export interface SidebarProps {
-  role: 'STAFF' | 'EXEC'
+  role: 'STAFF' | 'EXEC' | 'ADMIN'
   activeRoute: string
   onNavigate: (route: string) => void
   onLogout: () => void
@@ -22,6 +22,11 @@ const navItems = {
   ],
   EXEC: [
     { route: '/dashboard', icon: 'BarChart' as const, label: 'Dashboard' },
+  ],
+  ADMIN: [
+    { route: '/waybills', icon: 'FileText' as const, label: 'Waybills' },
+    { route: '/deck-allocation', icon: 'Truck' as const, label: 'Deck Allocation' },
+    { route: '/admin', icon: 'Settings' as const, label: 'Admin Console' },
   ],
 }
 
