@@ -141,6 +141,9 @@ export function WaybillsPage() {
   const [currentPage, setCurrentPage] = useState(1)
   const [showNewWaybillDialog, setShowNewWaybillDialog] = useState(false)
   const [selected, setSelected] = useState<GateWaybill | null>(null)
+  const [driverPhone, setDriverPhone] = useState('')
+  const [checkingIn, setCheckingIn] = useState(false)
+  const [checkInError, setCheckInError] = useState('')
   const [form, setForm] = useState(emptyForm)
   const [errors, setErrors] = useState<Partial<Record<FormField, string>>>({})
   const [notice, setNotice] = useState('')
@@ -300,6 +303,12 @@ export function WaybillsPage() {
     setShowNewWaybillDialog(false)
   }
 
+  const handleSelectWaybill = (waybill: GateWaybill) => {
+    setSelected(waybill)
+    setDriverPhone('')
+    setCheckInError('')
+  }
+
   const handleCreate = async (e: FormEvent) => {
     e.preventDefault()
     const next: Partial<Record<FormField, string>> = {}
@@ -370,6 +379,49 @@ export function WaybillsPage() {
     }
   }
 
+  const handleCheckIn = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!selected) return
+
+    const phone = driverPhone.trim()
+    if (!phone) {
+      setCheckInError('Enter the driver phone number.')
+      return
+    }
+    if (!token) {
+      setCheckInError('Your session is missing. Please sign in again.')
+      return
+    }
+
+    setCheckingIn(true)
+    setCheckInError('')
+    try {
+      const response = await axios.post<{
+        success: boolean
+        data?: { waybill_id: string }
+      }>(`${API_BASE_URL}/gate/check-in`, {
+        waybill_id: selected.waybill_id,
+        driver_phone: phone,
+      }, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      if (!response.data?.success || response.data.data?.waybill_id !== selected.waybill_id) {
+        throw new Error('The server did not confirm gate check-in.')
+      }
+
+      setNotice(`Truck for ${selected.waybill_id} checked in successfully.`)
+      setCreatedTrackingCode('')
+      setCopyMessage('')
+      setSelected(null)
+      setDriverPhone('')
+      setReloadKey((key) => key + 1)
+    } catch (error) {
+      setCheckInError(getApiErrorMessage(error))
+    } finally {
+      setCheckingIn(false)
+    }
+  }
+
   return (
     <AppPage>
       {notice && (
@@ -433,7 +485,7 @@ export function WaybillsPage() {
               totalPages,
               onPageChange: setCurrentPage,
             }}
-            onRowClick={setSelected}
+            onRowClick={handleSelectWaybill}
           />
         </div>
       )}
@@ -593,6 +645,31 @@ export function WaybillsPage() {
                 <dt className="text-textMuted">Gate Check-in</dt>
                 <dd className="font-medium text-heading">{formatDateTime(selected.gate_checkin_time)}</dd>
               </dl>
+              {selected.current_status === 'Booked' && !selected.gate_checkin_time && (
+                <form onSubmit={handleCheckIn} className="mt-5 space-y-4" noValidate>
+                  {checkInError && (
+                    <p className="rounded-lg border border-error/30 bg-error/5 p-3 text-sm text-error" role="alert">
+                      {checkInError}
+                    </p>
+                  )}
+                  <TextInput
+                    label="Driver phone"
+                    id="driver-phone"
+                    type="tel"
+                    autoComplete="tel"
+                    placeholder="Enter driver phone number"
+                    value={driverPhone}
+                    onChange={(event) => {
+                      setDriverPhone(event.target.value)
+                      setCheckInError('')
+                    }}
+                    required
+                  />
+                  <Button type="submit" variant="primary" loading={checkingIn} disabled={checkingIn}>
+                    Check in truck
+                  </Button>
+                </form>
+              )}
               <DialogFooter>
                 <Button variant="secondary" onClick={() => setSelected(null)}>Close</Button>
               </DialogFooter>

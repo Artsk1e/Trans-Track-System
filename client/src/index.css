@@ -176,11 +176,11 @@
   }
 
   .text-button-label {
-    @apply text-[18px] font-semibold leading-[1] text-white;
+    @apply text-[18px] font-semibold leading-[1];
   }
 
   .text-button-label-sm {
-    @apply text-[16px] font-medium leading-[1] text-white;
+    @apply text-[16px] font-medium leading-[1];
   }
 
   /* Touch targets */
