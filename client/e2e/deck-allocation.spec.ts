@@ -37,7 +37,7 @@ test.describe('Deck Allocation Page - /deck-allocation', () => {
   })
 
   test('should display allocated cargo table', async ({ page }) => {
-    await expect(page.locator('text=ALLOCATED CARGO, text=Waybill, text=Cargo Type')).toBeVisible()
+    await expect(page.locator('text=ALLOCATED CARGO, text=Waybill, text=Shipper')).toBeVisible()
   })
 
   test('should calculate capacity percentage correctly', async ({ page }) => {

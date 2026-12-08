@@ -13,7 +13,7 @@ import {
 
 export interface AllocatedCargo {
   waybillNo: string
-  cargoType: string
+  clientName: string
   spaceUsedSqft: number
 }
 
@@ -45,7 +45,7 @@ export const AllocatedCargoTable = forwardRef<HTMLDivElement, AllocatedCargoTabl
           <TableHeader>
             <TableRow className="border-b-0 hover:bg-transparent">
               <TableHead className="w-[140px]">Waybill No</TableHead>
-              <TableHead className="text-center">Cargo Type</TableHead>
+              <TableHead className="text-center">Shipper</TableHead>
               <TableHead className="text-right">Space Used (sq.ft)</TableHead>
             </TableRow>
           </TableHeader>
@@ -80,7 +80,7 @@ export const AllocatedCargoTable = forwardRef<HTMLDivElement, AllocatedCargoTabl
                       {allocation.waybillNo}
                     </button>
                   </TableCell>
-                  <TableCell className="text-center">{allocation.cargoType}</TableCell>
+                  <TableCell className="text-center">{allocation.clientName}</TableCell>
                   <TableCell className="text-right font-medium tabular-nums">
                     {allocation.spaceUsedSqft.toLocaleString()}
                   </TableCell>

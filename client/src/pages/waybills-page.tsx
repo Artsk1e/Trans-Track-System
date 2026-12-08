@@ -14,7 +14,7 @@ import { TextInput } from '@/components/ui/text-input'
 import { Select, type SelectOption } from '@/components/ui/select'
 import { Button } from '@/components/ui/button'
 import { StatusBadge } from '@/components/ui/status-badge'
-import { vesselSchedules } from '@/lib/mock-data'
+import { fetchVoyages, toSchedules, type VesselSchedule } from '@/lib/voyages'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '@/contexts/auth-context'
@@ -156,6 +156,7 @@ export function WaybillsPage() {
   const [bookingOptionsRetryKey, setBookingOptionsRetryKey] = useState(0)
   const [creating, setCreating] = useState(false)
   const [creationError, setCreationError] = useState('')
+  const [schedules, setSchedules] = useState<VesselSchedule[]>([])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -206,6 +207,19 @@ export function WaybillsPage() {
     }, 300)
     return () => clearTimeout(timer)
   }, [waybillValue])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    const loadSchedules = async () => {
+      try {
+        setSchedules(toSchedules(await fetchVoyages(token, controller.signal)).slice(0, 4))
+      } catch {
+        if (!controller.signal.aborted) setSchedules([])
+      }
+    }
+    void loadSchedules()
+    return () => controller.abort()
+  }, [reloadKey, token])
 
   useEffect(() => {
     if (!showNewWaybillDialog) return
@@ -492,8 +506,8 @@ export function WaybillsPage() {
 
       <div className="mt-6" role="region" aria-label="Vessel schedules">
         <VesselScheduleTable
-          schedules={vesselSchedules.slice(0, 4)}
-          loading={false}
+          schedules={schedules}
+          loading={loading}
           onViewAll={() => navigate('/schedule')}
         />
       </div>

@@ -4,8 +4,9 @@ import { PublicNav } from '@/components/molecules/public-nav'
 import { TrackForm } from '@/components/molecules/track-form'
 import { VesselScheduleTable } from '@/components/organisms/vessel-schedule-table'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { useState } from 'react'
-import { vesselSchedules } from '@/lib/mock-data'
+import { useEffect, useState } from 'react'
+import { useAuth } from '@/contexts/auth-context'
+import { fetchVoyages, toSchedules, type VesselSchedule } from '@/lib/voyages'
 import axios from 'axios'
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api'
@@ -65,6 +66,7 @@ export function TrackPage() {
   const navigate = useNavigate()
   const location = useLocation()
   const isScheduleRoute = location.pathname === '/schedule'
+  const { token } = useAuth()
 
   const [trackingCode, setTrackingCode] = useState('')
   const [loading, setLoading] = useState(false)
@@ -72,6 +74,29 @@ export function TrackPage() {
   const [requestError, setRequestError] = useState('')
   const [notFoundCode, setNotFoundCode] = useState('')
   const [trackResult, setTrackResult] = useState<PublicTrackingResult | null>(null)
+  const [schedules, setSchedules] = useState<VesselSchedule[]>([])
+  const [schedulesLoading, setSchedulesLoading] = useState(false)
+
+  // The voyages endpoint requires staff auth; signed-out visitors get a sign-in prompt.
+  useEffect(() => {
+    if (!token) {
+      setSchedules([])
+      return
+    }
+    const controller = new AbortController()
+    const loadSchedules = async () => {
+      setSchedulesLoading(true)
+      try {
+        setSchedules(toSchedules(await fetchVoyages(token, controller.signal)).slice(0, 5))
+      } catch {
+        if (!controller.signal.aborted) setSchedules([])
+      } finally {
+        if (!controller.signal.aborted) setSchedulesLoading(false)
+      }
+    }
+    void loadSchedules()
+    return () => controller.abort()
+  }, [token])
 
   const handleTrack = async () => {
     const query = trackingCode.trim()
@@ -255,10 +280,11 @@ export function TrackPage() {
         </AuthCard>
 
         <VesselScheduleTable
-          schedules={vesselSchedules.slice(0, 5)}
-          loading={false}
+          schedules={schedules}
+          loading={schedulesLoading}
           title="Vessel Schedules"
           subtitle="Upcoming departures from Iligan"
+          emptyMessage={token ? 'No scheduled voyages yet.' : 'Sign in to view schedules.'}
           onViewAll={() => navigate('/schedule')}
         />
       </div>
