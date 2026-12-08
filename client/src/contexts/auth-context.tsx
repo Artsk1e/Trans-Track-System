@@ -41,6 +41,15 @@ const DEMO_ACCOUNTS = new Map<string, { password: string; user: User }>([
   ['exec', { password: 'exec123', user: { user_id: 'demo-exec', username: 'exec', first_name: 'Demo', last_name: 'Executive', role: 'EXECUTIVE' } }],
 ])
 
+// Frontend-only demo users used by the "quick bypass" buttons. These let the
+// UI be explored when the API/seed data is unavailable. The backend still
+// validates the token on every real request, so this bypasses routing only.
+const BYPASS_USERS: Record<User['role'], User> = {
+  ADMIN: { user_id: 'demo-admin', username: 'admin', first_name: 'Demo', last_name: 'Administrator', role: 'ADMIN' },
+  EXECUTIVE: { user_id: 'demo-exec', username: 'exec', first_name: 'Demo', last_name: 'Executive', role: 'EXECUTIVE' },
+  GATE_CLERK: { user_id: 'demo-clerk', username: 'clerk', first_name: 'Demo', last_name: 'Gate Clerk', role: 'GATE_CLERK' },
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [token, setToken] = useState<string | null>(() => getStoredToken())
   const [user, setUser] = useState<User | null>(() => (getStoredToken() ? getStoredUser() : null))
@@ -78,6 +87,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, [])
 
+  const demoLogin = useCallback((role: User['role']) => {
+    const demoUser = BYPASS_USERS[role]
+    localStorage.setItem(TOKEN_KEY, 'demo-token')
+    localStorage.setItem(USER_KEY, JSON.stringify(demoUser))
+    setToken('demo-token')
+    setUser(demoUser)
+  }, [])
+
   const logout = useCallback(() => {
     localStorage.removeItem(TOKEN_KEY)
     localStorage.removeItem(USER_KEY)
@@ -90,8 +107,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     token,
     loading,
     login,
+    demoLogin,
     logout
-  }), [user, token, loading, login, logout])
+  }), [user, token, loading, login, demoLogin, logout])
 
   return (
     <AuthContext.Provider value={value}>

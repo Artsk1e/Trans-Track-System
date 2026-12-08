@@ -12,9 +12,9 @@ export interface TextInputProps extends InputHTMLAttributes<HTMLInputElement> {
 }
 
 const variantStyles = {
-  default: 'bg-page border-[1.5px] border-inputBorder h-[50px] px-4',
-  auth: 'bg-white border-[1.5px] border-inputBorder h-[69px] px-4 text-lg',
-  search: 'bg-page border-[1.5px] border-inputBorder h-[50px] px-4 pl-12',
+  default: 'bg-page border-[1.5px] border-inputBorder h-[50px] px-4 text-textPrimary',
+  auth: 'bg-white border-[1.5px] border-inputBorder h-[69px] px-4 text-lg text-heading',
+  search: 'bg-page border-[1.5px] border-inputBorder h-[50px] px-4 pl-12 text-textPrimary',
 }
 
 const labelStyles = {

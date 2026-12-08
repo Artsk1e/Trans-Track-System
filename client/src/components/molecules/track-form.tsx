@@ -39,6 +39,7 @@ export const TrackForm = forwardRef<HTMLFormElement, TrackFormProps>(
           size="full-width"
           loading={loading}
           disabled={loading}
+          className="bg-brandYellow text-navy shadow-[0_10px_25px_-12px_rgba(255,216,27,0.9)] hover:bg-brandYellow/90"
         >
           Track Shipment
         </Button>

@@ -15,6 +15,8 @@ export interface VesselScheduleTableProps {
   loading?: boolean
   emptyMessage?: string
   onViewAll?: () => void
+  title?: string
+  subtitle?: string
   public?: boolean
   className?: string
 }
@@ -26,7 +28,20 @@ const statusVariantMap: Record<VesselSchedule['status'], 'success' | 'warning' |
 }
 
 export const VesselScheduleTable = forwardRef<HTMLDivElement, VesselScheduleTableProps>(
-  ({ className, schedules = [], loading = false, emptyMessage = 'No vessel schedules found.', onViewAll, public: isPublic = false, ...props }, ref) => {
+  (
+    {
+      className,
+      schedules = [],
+      loading = false,
+      emptyMessage = 'No vessel schedules found.',
+      onViewAll,
+      title,
+      subtitle,
+      public: isPublic = false,
+      ...props
+    },
+    ref
+  ) => {
     // For public view, show 5 rows with blank content (vessel/departure empty, status badges visible)
     const publicScheduleRows: VesselSchedule[] = [
       { vessel: '', departure: '', status: 'On schedule' },
@@ -37,23 +52,50 @@ export const VesselScheduleTable = forwardRef<HTMLDivElement, VesselScheduleTabl
     ]
 
     const displaySchedules = isPublic ? publicScheduleRows : schedules
+    const hasHeader = Boolean(title || subtitle)
 
     return (
       <div
         ref={ref}
         className={cn(
-          'card-base overflow-hidden',
+          'overflow-hidden rounded-[var(--radius-card)] border border-white/60 bg-white',
+          'shadow-[0_28px_70px_-34px_rgba(8,23,42,0.75)]',
           className
         )}
         {...props}
       >
+        {hasHeader && (
+          <div className="flex items-center justify-between gap-4 border-b border-gray-100 px-5 py-4 sm:px-6">
+            <div className="flex min-w-0 items-center gap-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brandYellow text-navy">
+                <Icon name="Ship" size="md" aria-hidden="true" />
+              </span>
+              <div className="min-w-0">
+                {title && <h3 className="truncate text-h2 leading-tight">{title}</h3>}
+                {subtitle && <p className="truncate text-xs text-textMuted">{subtitle}</p>}
+              </div>
+            </div>
+            {onViewAll && (
+              <Button
+                variant="link"
+                size="sm"
+                onClick={onViewAll}
+                className="shrink-0 text-sm font-semibold"
+              >
+                View all
+                <Icon name="ChevronRight" size="sm" className="ml-1" aria-hidden="true" />
+              </Button>
+            )}
+          </div>
+        )}
+
         <div className="overflow-x-auto">
           <table className="w-full border-collapse">
             <thead>
               <tr className="bg-page">
-                <th className="table-header rounded-tl-[var(--radius-control)]">Vessel</th>
+                <th className="table-header text-left">Vessel</th>
                 <th className="table-header text-center">Departure</th>
-                <th className="table-header text-center rounded-tr-[var(--radius-control)]">Status</th>
+                <th className="table-header text-center">Status</th>
               </tr>
             </thead>
             <tbody>
@@ -61,7 +103,7 @@ export const VesselScheduleTable = forwardRef<HTMLDivElement, VesselScheduleTabl
                 <tr>
                   <td colSpan={3} className="px-4 py-8 text-center text-textMuted">
                     <div className="flex items-center justify-center gap-2">
-                      <svg className="animate-spin h-5 w-5 text-brandYellow" viewBox="0 0 24 24" aria-hidden="true">
+                      <svg className="h-5 w-5 animate-spin text-brandYellow" viewBox="0 0 24 24" aria-hidden="true">
                         <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
                         <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
                       </svg>
@@ -89,7 +131,8 @@ export const VesselScheduleTable = forwardRef<HTMLDivElement, VesselScheduleTabl
             </tbody>
           </table>
         </div>
-        {onViewAll && (
+
+        {onViewAll && !hasHeader && (
           <div className="p-4 pt-0 text-right">
             <Button variant="link" size="sm" onClick={onViewAll}>
               View all schedules

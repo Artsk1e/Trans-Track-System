@@ -53,7 +53,7 @@ export const Sidebar = forwardRef<HTMLDivElement, SidebarProps>(
         <aside
           ref={ref}
           className={cn(
-            'fixed lg:static inset-y-0 left-0 z-50',
+            'fixed inset-y-0 left-0 z-50',
             'h-screen w-[var(--sidebar-width)]',
             'flex flex-col',
             'bg-cover bg-center bg-no-repeat',

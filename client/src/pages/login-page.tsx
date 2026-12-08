@@ -10,7 +10,7 @@ import { Navigate, useNavigate } from 'react-router-dom'
 import axios from 'axios'
 
 export function LoginPage() {
-  const { user, login } = useAuth()
+  const { user, login, demoLogin } = useAuth()
   const navigate = useNavigate()
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
@@ -20,14 +20,20 @@ export function LoginPage() {
 
   if (user) return <Navigate to={HOME_BY_ROLE[getFrontendRole(user.role)]} replace />
 
-  const handleQuickAccess = (role: 'admin' | 'clerk' | 'client') => {
-    if (role === 'admin') {
-      setUsername('admin')
-      setPassword('Tt-bNqaT3Q85mwU')
+  // Bypasses the API entirely and drops straight into the UI with a demo user.
+  const handleBypass = (role: 'EXECUTIVE' | 'ADMIN' | 'GATE_CLERK' = 'EXECUTIVE') => {
+    demoLogin(role)
+    navigate(HOME_BY_ROLE[role], { replace: true })
+  }
+
+  const handleQuickAccess = (role: 'exec' | 'clerk' | 'client') => {
+    if (role === 'exec') {
+      handleBypass('EXECUTIVE')
     } else if (role === 'clerk') {
-      setUsername('clerk')
-      setPassword('Tt-UbS7w8E7_tGi')
-    } else if (role === 'client') {
+      // "Admin Clerk" gets the administrator account so every module is visible.
+      demoLogin('ADMIN')
+      navigate('/waybills', { replace: true })
+    } else {
       navigate('/track')
     }
   }
@@ -64,13 +70,12 @@ export function LoginPage() {
   return (
     <AuthShell>
       <AuthCard
+        className="mx-auto max-w-[540px]"
         title="Login"
-        subtitle="Login as staff"
+        subtitle="Sign in to your staff account"
         titleIcon="Ship"
         infoContent={
-          <div className="text-xs text-white/60">
-            Use your assigned credentials to access the portal.
-          </div>
+          <span>Use the credentials assigned to you by the administrator to access the portal.</span>
         }
       >
         <form onSubmit={handleSubmit} className="space-y-5">
@@ -104,8 +109,8 @@ export function LoginPage() {
             </button>
           </TextInput>
 
-          <p className="text-sm text-white/60 text-center">
-            Forgot password? Contact administrator
+          <p className="text-center text-sm text-white/55">
+            Forgot password? Contact your administrator.
           </p>
 
           {import.meta.env.VITE_DEMO_MODE === 'true' && (
@@ -126,12 +131,23 @@ export function LoginPage() {
             size="full-width"
             loading={loading}
             disabled={loading}
+            className="bg-brandYellow text-navy shadow-[0_10px_25px_-12px_rgba(255,216,27,0.9)] hover:bg-brandYellow/90"
           >
             Sign In
           </Button>
 
-          <div className="mt-6 pt-6 border-t border-white/10">
-            <p className="text-sm text-white/40 mb-3 text-center uppercase tracking-wider font-semibold">
+          <Button
+            type="button"
+            variant="outline"
+            size="md"
+            onClick={() => handleBypass('EXECUTIVE')}
+            className="w-full border-brandYellow/50 bg-brandYellow/10 text-brandYellow hover:border-brandYellow hover:bg-brandYellow/20"
+          >
+            Quick Bypass &rarr; Open Dashboard
+          </Button>
+
+          <div className="mt-6 border-t border-white/10 pt-6">
+            <p className="mb-3 text-center text-xs font-semibold uppercase tracking-[0.18em] text-white/40">
               Quick Demo Access
             </p>
             <div className="grid grid-cols-3 gap-3">
@@ -139,26 +155,26 @@ export function LoginPage() {
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => handleQuickAccess('admin')}
-                className="text-xs bg-white/5 border-white/10 hover:bg-white/10"
+                onClick={() => handleQuickAccess('exec')}
+                className="border-white/15 bg-white/5 text-xs text-white hover:border-white/25 hover:bg-white/15"
               >
-                Admin
+                Exec
               </Button>
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
                 onClick={() => handleQuickAccess('clerk')}
-                className="text-xs bg-white/5 border-white/10 hover:bg-white/10"
+                className="border-white/15 bg-white/5 text-xs text-white hover:border-white/25 hover:bg-white/15"
               >
-                Clerk
+                Admin Clerk
               </Button>
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
                 onClick={() => handleQuickAccess('client')}
-                className="text-xs bg-white/5 border-white/10 hover:bg-white/10"
+                className="border-white/15 bg-white/5 text-xs text-white hover:border-white/25 hover:bg-white/15"
               >
                 Client
               </Button>

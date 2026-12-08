@@ -5,17 +5,19 @@ export interface BackLinkProps {
   className?: string
 }
 
-export function BackLink({ href = '/', className }: BackLinkProps) {
+export function BackLink({ href = '/login', className }: BackLinkProps) {
   return (
     <a
       href={href}
       className={cn(
-        'absolute top-6 right-6 z-10 text-white text-sm font-medium hover:text-brandYellow transition-colors touch-target flex items-center gap-1',
+        'absolute right-5 top-5 z-30 flex items-center gap-1.5 rounded-full',
+        'border border-white/15 bg-white/10 px-4 py-2 text-sm font-medium text-white backdrop-blur-md',
+        'transition-colors hover:bg-white/20 hover:text-brandYellow touch-target sm:right-6 sm:top-6',
         className
       )}
     >
+      <span aria-hidden="true" className="text-brandYellow">&larr;</span>
       <span>Back</span>
-      <span aria-hidden="true">&gt;</span>
     </a>
   )
 }

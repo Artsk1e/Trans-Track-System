@@ -27,5 +27,6 @@ export interface AuthContextType {
   token: string | null
   loading: boolean
   login: (username: string, password: string) => Promise<LoginResult>
+  demoLogin: (role: BackendRole) => void
   logout: () => void
 }

@@ -1,4 +1,4 @@
-import { forwardRef } from 'react'
+import { forwardRef, useState } from 'react'
 import { cn } from '@/lib/utils'
 import { Icon } from '@/components/ui/icon'
 
@@ -13,38 +13,68 @@ export interface AuthCardProps {
 
 export const AuthCard = forwardRef<HTMLDivElement, AuthCardProps>(
   ({ className, title, subtitle, titleIcon, children, infoContent, ...props }, ref) => {
+    const [infoOpen, setInfoOpen] = useState(false)
+
     return (
       <div
         ref={ref}
         className={cn(
-          'bg-authCard rounded-[var(--radius-card)] p-[28px] w-full max-w-[719px]',
-          'shadow-[0_20px_40px_rgba(0,0,0,0.3)]',
+          'relative w-full max-w-[719px] overflow-hidden rounded-[var(--radius-card)]',
+          'border border-white/10 bg-authCard/95 text-white',
+          'shadow-[0_30px_80px_-24px_rgba(4,12,24,0.85)] backdrop-blur-xl',
           className
         )}
         {...props}
       >
-        <div className="flex items-start justify-between mb-6">
-          <div>
-            <div className="flex items-center gap-2 mb-2">
-              <h2 className="text-[36px] font-bold text-white">{title}</h2>
-              {titleIcon && <Icon name={titleIcon as any} size="lg" className="text-brandYellow" aria-hidden="true" />}
+        {/* Brand accent line */}
+        <div
+          className="h-1.5 w-full bg-gradient-to-r from-brandYellow via-brandYellow/60 to-transparent"
+          aria-hidden="true"
+        />
+
+        <div className="p-6 sm:p-8">
+          <div className="mb-6 flex items-start justify-between gap-4">
+            <div className="min-w-0">
+              <div className="mb-2 flex items-center gap-3">
+                {titleIcon && (
+                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-brandYellow text-navy ring-1 ring-brandYellow/40">
+                    <Icon name={titleIcon as any} size="lg" aria-hidden="true" />
+                  </span>
+                )}
+                <h2 className="text-[30px] font-bold leading-tight text-white sm:text-[36px]">{title}</h2>
+              </div>
+              {subtitle && (
+                <p className="text-[17px] font-normal text-white/75 sm:text-[19px]">{subtitle}</p>
+              )}
             </div>
-            {subtitle && <p className="text-[20px] font-normal text-white/80">{subtitle}</p>}
+
+            {infoContent && (
+              <div className="relative shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setInfoOpen((open) => !open)}
+                  className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-white ring-1 ring-white/15 transition-colors hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brandYellow touch-target"
+                  aria-label="Information"
+                  aria-expanded={infoOpen}
+                >
+                  <Icon name="Info" size="sm" aria-hidden="true" />
+                </button>
+                {infoOpen && (
+                  <div
+                    role="tooltip"
+                    className="absolute right-0 top-11 z-20 w-56 rounded-xl border border-white/10 bg-navy-dark/95 p-3 text-xs leading-relaxed text-white/80 shadow-xl backdrop-blur"
+                  >
+                    {infoContent}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
-          {infoContent && (
-            <button
-              type="button"
-              className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-white hover:bg-white/20 transition-colors touch-target"
-              aria-label="Information"
-            >
-              <Icon name="Info" size="sm" aria-hidden="true" />
-            </button>
-          )}
+
+          <hr className="mb-6 border-white/10" aria-hidden="true" />
+
+          {children}
         </div>
-
-        <hr className="border-white/20 mb-6" aria-hidden="true" />
-
-        {children}
       </div>
     )
   }

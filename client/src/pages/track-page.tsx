@@ -221,8 +221,8 @@ export function TrackPage() {
   )
 
   return (
-    <AuthShell backHref="/">
-      <div className="w-full max-w-[719px]">
+    <AuthShell backHref="/login">
+      <div className="w-full max-w-[719px] space-y-5">
         <PublicNav
           activeTab={isScheduleRoute ? 'schedule' : 'home'}
           onTabChange={handleTabChange}
@@ -254,13 +254,13 @@ export function TrackPage() {
           {notFoundCode && !loading && renderNotFound()}
         </AuthCard>
 
-        <div className="mt-6 card-base">
-          <VesselScheduleTable
-            schedules={vesselSchedules.slice(0, 5)}
-            loading={false}
-            onViewAll={() => navigate('/schedule')}
-          />
-        </div>
+        <VesselScheduleTable
+          schedules={vesselSchedules.slice(0, 5)}
+          loading={false}
+          title="Vessel Schedules"
+          subtitle="Upcoming departures from Iligan"
+          onViewAll={() => navigate('/schedule')}
+        />
       </div>
     </AuthShell>
   )

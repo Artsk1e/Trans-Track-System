@@ -15,20 +15,20 @@ export function SchedulePage() {
   }
 
   return (
-    <AuthShell backHref="/">
-      <div className="w-full max-w-[719px]">
+    <AuthShell backHref="/login">
+      <div className="w-full max-w-[719px] space-y-5">
         <PublicNav
           activeTab="schedule"
           onTabChange={handleTabChange}
         />
 
-        <div className="mt-6 card-base">
-          {/* TODO(backend): load the full schedule from the API */}
-          <VesselScheduleTable
-            schedules={vesselSchedules}
-            loading={false}
-          />
-        </div>
+        {/* TODO(backend): load the full schedule from the API */}
+        <VesselScheduleTable
+          schedules={vesselSchedules}
+          loading={false}
+          title="Vessel Schedules"
+          subtitle="All upcoming departures from Iligan"
+        />
       </div>
     </AuthShell>
   )
