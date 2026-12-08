@@ -51,9 +51,9 @@ export const VesselScheduleTable = forwardRef<HTMLDivElement, VesselScheduleTabl
           <table className="w-full border-collapse">
             <thead>
               <tr className="bg-page">
-                <th className="table-header rounded-tl-[var(--radius-control)]">Vessel</th>
+                <th className="table-header">Vessel</th>
                 <th className="table-header text-center">Departure</th>
-                <th className="table-header text-center rounded-tr-[var(--radius-control)]">Status</th>
+                <th className="table-header text-center">Status</th>
               </tr>
             </thead>
             <tbody>

@@ -15,7 +15,7 @@ export function SchedulePage() {
   }
 
   return (
-    <AuthShell backHref="/">
+    <AuthShell backHref="/login">
       <div className="w-full max-w-[719px]">
         <PublicNav
           activeTab="schedule"

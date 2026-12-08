@@ -221,7 +221,7 @@ export function TrackPage() {
   )
 
   return (
-    <AuthShell backHref="/">
+    <AuthShell backHref="/login">
       <div className="w-full max-w-[719px]">
         <PublicNav
           activeTab={isScheduleRoute ? 'schedule' : 'home'}
@@ -229,6 +229,7 @@ export function TrackPage() {
         />
 
         <AuthCard
+          className="mt-4"
           title="Track Your Shipment!"
           subtitle="Enter the public tracking code provided at booking"
           titleIcon="Ship"

@@ -15,7 +15,7 @@ export const PublicNav = forwardRef<HTMLElement, PublicNavProps>(
         ref={ref}
         className={cn(
           'card-base',
-          'rounded-t-[var(--radius-card)] rounded-b-none',
+          'rounded-[var(--radius-card)]',
           'border-b border-gold-line',
           className
         )}

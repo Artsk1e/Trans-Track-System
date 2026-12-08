@@ -17,8 +17,9 @@ export const AuthCard = forwardRef<HTMLDivElement, AuthCardProps>(
       <div
         ref={ref}
         className={cn(
-          'bg-authCard rounded-[var(--radius-card)] p-[28px] w-full max-w-[719px]',
-          'shadow-[0_20px_40px_rgba(0,0,0,0.3)]',
+          'bg-authCard/95 rounded-[var(--radius-card)] p-[28px] w-full max-w-[719px]',
+          'border border-white/10 backdrop-blur-md',
+          'shadow-[0_30px_60px_-15px_rgba(0,0,0,0.6)]',
           className
         )}
         {...props}

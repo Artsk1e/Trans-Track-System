@@ -6,19 +6,24 @@ import { Icon } from '@/components/ui/icon'
 import { HOME_BY_ROLE } from '@/layouts/protected-route'
 import { useAuth, getFrontendRole } from '@/contexts/auth-context'
 import { useState, type FormEvent } from 'react'
-import { Navigate, useNavigate } from 'react-router-dom'
+import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import axios from 'axios'
 
 export function LoginPage() {
   const { user, login } = useAuth()
   const navigate = useNavigate()
+  const location = useLocation()
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
 
-  if (user) return <Navigate to={HOME_BY_ROLE[getFrontendRole(user.role)]} replace />
+  // Going to /login explicitly (e.g. the Back link) always shows the form,
+  // even if a session is still stored. The root "/" still redirects when logged in.
+  if (user && location.pathname !== '/login') {
+    return <Navigate to={HOME_BY_ROLE[getFrontendRole(user.role)]} replace />
+  }
 
   const handleQuickAccess = (role: 'admin' | 'clerk' | 'client') => {
     if (role === 'admin') {
@@ -130,35 +135,35 @@ export function LoginPage() {
             Sign In
           </Button>
 
-          <div className="mt-6 pt-6 border-t border-white/10">
-            <p className="text-sm text-white/40 mb-3 text-center uppercase tracking-wider font-semibold">
+          <div className="mt-6 rounded-2xl border border-white/10 bg-white/[0.03] p-4">
+            <p className="text-[11px] text-white/40 mb-3 text-center uppercase tracking-[0.2em] font-semibold">
               Quick Demo Access
             </p>
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-3 gap-2.5">
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
                 onClick={() => handleQuickAccess('admin')}
-                className="text-xs bg-white/5 border-white/10 hover:bg-white/10"
+                className="h-11 text-xs font-semibold rounded-xl bg-white/5 border-white/10 hover:bg-white/10"
               >
-                Admin
+                Exec
               </Button>
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
                 onClick={() => handleQuickAccess('clerk')}
-                className="text-xs bg-white/5 border-white/10 hover:bg-white/10"
+                className="h-11 text-xs font-semibold rounded-xl bg-white/5 border-white/10 hover:bg-white/10"
               >
-                Clerk
+                Admin Clerk
               </Button>
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
                 onClick={() => handleQuickAccess('client')}
-                className="text-xs bg-white/5 border-white/10 hover:bg-white/10"
+                className="h-11 text-xs font-semibold rounded-xl bg-white/5 border-white/10 hover:bg-white/10"
               >
                 Client
               </Button>

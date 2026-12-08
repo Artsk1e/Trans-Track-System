@@ -12,33 +12,37 @@ export interface AuthShellProps {
 
 export function AuthShell({ children, backHref, className }: AuthShellProps) {
   return (
-    <div className={cn('min-h-screen relative flex', className)}>
-      {/* Darken the landscape photo, then restore the bright portrait crop on the left. */}
+    <div className={cn('relative flex min-h-screen overflow-hidden bg-navy-dark', className)}>
+      {/* Single background photo — the ship is framed on the right side. */}
       <div className="absolute inset-0 z-0" aria-hidden="true">
         <img
           src="/assets/icons/boatbg1.png"
           alt=""
-          className="h-full w-full object-cover"
+          className="h-full w-full object-cover object-[70%_center]"
         />
-        <div className="absolute inset-0 bg-navy-overlay/80" />
-        <img
-          src="/assets/icons/boatbg2.png"
-          alt=""
-          className="absolute inset-y-0 left-0 hidden h-full w-[31%] object-cover md:block"
-        />
+        {/* Navy wash: deep on the left for legibility, clearing to reveal the boat on the right. */}
+        <div className="absolute inset-0 bg-gradient-to-r from-navy-dark via-navy-dark/85 to-navy-dark/15" />
+        <div className="absolute inset-0 bg-gradient-to-t from-navy-dark/70 via-transparent to-navy-dark/25" />
       </div>
 
       {/* Back link */}
-      {backHref && <BackLink href={backHref} />}
+      {backHref && (
+        <BackLink
+          href={backHref}
+          className="z-30 rounded-full bg-navy-dark/50 px-3 py-1 backdrop-blur-sm"
+        />
+      )}
 
-      {/* Logo — top-left over the photo side, per desktop mockups */}
+      {/* Logo — top-left, on a light chip so it stays readable over the dark navy */}
       <div className="absolute top-6 left-6 z-10">
-        <BrandLogo className="h-[74px] w-[160px]" />
+        <div className="inline-flex items-center rounded-2xl bg-white/95 px-4 py-2 shadow-[0_10px_30px_rgba(0,0,0,0.25)]">
+          <BrandLogo className="h-12 w-auto" />
+        </div>
       </div>
 
       {/* Card content */}
-      <div className="relative z-10 flex-1 flex items-center justify-center p-6 lg:pl-20">
-        <div className="w-full max-w-[719px]">
+      <div className="relative z-10 flex flex-1 items-center justify-center p-6 pointer-events-none">
+        <div className="w-full max-w-[719px] pointer-events-auto">
           {children}
         </div>
       </div>
