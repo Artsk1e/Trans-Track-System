@@ -1,20 +1,29 @@
 # Test Credentials for QA Testing
 
+> Verified live against the running API on 2026-12-08. The login page also has
+> temporary "Quick login" buttons that sign in with these same accounts.
+
 ## Test Users
 
-### Executive User (EXECUTIVE role)
-- **Username**: `exec_user`
-- **Password**: `ExecPass123!`
+### Admin User (ADMIN role)
+- **Username**: `admin`
+- **Password**: `Tt-bNqaT3Q85mwU`
 - **Expected Redirect**: `/dashboard`
-- **API Endpoint**: GET `/api/executive/metrics` or GET `/api/executive/summary`
+- **API Endpoints**: everything (ADMIN passes all role checks)
 
 ### Gate Clerk User (GATE_CLERK role)
-- **Username**: `clerk_user`
-- **Password**: `ClerkPass123!`
+- **Username**: `clerk`
+- **Password**: `Tt-UbS7w8E7_tGi`
 - **Expected Redirect**: `/waybills`
-- **API Endpoints**: 
-  - GET `/api/operations/waybills`
+- **API Endpoints**:
+  - GET `/api/gate/waybills`
   - POST `/api/gate/check-in`
+
+### Executive User (EXECUTIVE role)
+- **Username**: `exec`
+- **Password**: `Tt-Xe9k2mQp4Rw7`
+- **Expected Redirect**: `/dashboard`
+- **API Endpoint**: GET `/api/executive/summary`
 
 ## Expected API Responses
 
@@ -24,48 +33,21 @@
   "success": true,
   "message": "Login successful",
   "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
-  "data": {
-    "accessToken": "...",
-    "user": {
-      "id": 1,
-      "user_id": 1,
-      "username": "exec_user",
-      "first_name": "Executive",
-      "last_name": "User",
-      "role": "EXECUTIVE"
-    }
+  "user": {
+    "user_id": 1,
+    "username": "admin",
+    "role": "ADMIN"
   }
 }
 ```
 
-## Seed SQL for Developers
+On bad credentials the API returns `{ "success": false, "error": "Invalid credentials." }`
+with HTTP 401 — note the field is `error`, not `message`.
 
-```sql
--- Insert reference statuses
-INSERT INTO payment_statuses (payment_code, payment_name) VALUES
-('UNPAID', 'Unpaid'),
-('PAID', 'Paid'),
-('PARTIAL', 'Partial'),
-('REFUNDED', 'Refunded');
+## Resetting a password (no DDL needed)
 
-INSERT INTO waybill_statuses (status_code, status_name, description, sequence_order) VALUES
-('BOOKED', 'Booked', 'Waybill created and capacity deducted', 1),
-('GATE_CHECK-IN', 'Gate Check-In', 'Truck arrived at gate', 2),
-('LOADED', 'Loaded', 'Cargo loaded onto vessel', 3),
-('IN_TRANSIT', 'In Transit', 'Voyage in progress', 4),
-('AT_DESTINATION', 'At Destination', 'Arrived at destination port', 5),
-('DELIVERED', 'Delivered', 'Cargo delivered to consignee', 6),
-('CANCELLED', 'Cancelled', 'Waybill cancelled', 7);
-
--- Insert test users with bcrypt-hashed passwords
--- Password: ExecPass123!
-INSERT INTO users (username, password_hash, first_name, last_name, role) VALUES
-('exec_user', '$2b$10$KIXxu2M4cYvZ9qLQvN5QeO3GkL8mJ7nH5pR9sT1uV2w3x4y5z6A7B8C9D0E1F2', 'Executive', 'User', 'EXECUTIVE');
-
--- Password: ClerkPass123!
-INSERT INTO users (username, password_hash, first_name, last_name, role) VALUES
-('clerk_user', '$2b$10$KIXxu2M4cYvZ9qLQvN5QeO3GkL8mJ7nH5pR9sT1uV2w3x4y5z6A7B8C9D0E1F2', 'Clerk', 'User', 'GATE_CLERK');
-
--- Password: OicPass123!
-INSERT INTO users (username, password_hash, first_name, last_name, role) VALUES
+```bash
+node -e "console.log(require('bcrypt').hashSync('NEW_PASS', 10))"
 ```
+
+Then `UPDATE users SET password_hash = '<hash>' WHERE username = '<user>';`

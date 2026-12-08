@@ -10,7 +10,7 @@ import { Navigate, useNavigate } from 'react-router-dom'
 import axios from 'axios'
 
 export function LoginPage() {
-  const { user, login, demoLogin } = useAuth()
+  const { user, login } = useAuth()
   const navigate = useNavigate()
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
@@ -20,21 +20,24 @@ export function LoginPage() {
 
   if (user) return <Navigate to={HOME_BY_ROLE[getFrontendRole(user.role)]} replace />
 
-  // Bypasses the API entirely and drops straight into the UI with a demo user.
-  const handleBypass = (role: 'EXECUTIVE' | 'ADMIN' | 'GATE_CLERK' = 'EXECUTIVE') => {
-    demoLogin(role)
-    navigate(HOME_BY_ROLE[role], { replace: true })
-  }
+  // Quick login: performs a REAL API login with the seeded test accounts
+  // (Docs/test-credentials.md) so the session has a valid token and data loads.
+  const QUICK_ACCOUNTS = {
+    exec: { username: 'exec', password: 'Tt-Xe9k2mQp4Rw7' },
+    admin: { username: 'admin', password: 'Tt-bNqaT3Q85mwU' },
+  } as const
 
-  const handleQuickAccess = (role: 'exec' | 'clerk' | 'client') => {
-    if (role === 'exec') {
-      handleBypass('EXECUTIVE')
-    } else if (role === 'clerk') {
-      // "Admin Clerk" gets the administrator account so every module is visible.
-      demoLogin('ADMIN')
-      navigate('/waybills', { replace: true })
-    } else {
-      navigate('/track')
+  const handleQuickLogin = async (key: keyof typeof QUICK_ACCOUNTS) => {
+    const account = QUICK_ACCOUNTS[key]
+    setError('')
+    setLoading(true)
+    try {
+      const result = await login(account.username, account.password)
+      navigate(HOME_BY_ROLE[result.frontendRole], { replace: true })
+    } catch {
+      setError('Quick login failed — is the backend running?')
+    } finally {
+      setLoading(false)
     }
   }
 
@@ -55,8 +58,8 @@ export function LoginPage() {
       const result = await login(username.trim(), password)
       navigate(HOME_BY_ROLE[result.frontendRole], { replace: true })
     } catch (err: unknown) {
-      if (axios.isAxiosError(err) && err.response?.data?.message) {
-        setError(err.response.data.message)
+      if (axios.isAxiosError(err) && (err.response?.data?.message || err.response?.data?.error)) {
+        setError((err.response?.data?.message || err.response?.data?.error) as string)
       } else if (axios.isAxiosError(err) && !err.response) {
         setError('Cannot reach the server. Check that the backend is running.')
       } else {
@@ -113,12 +116,6 @@ export function LoginPage() {
             Forgot password? Contact your administrator.
           </p>
 
-          {import.meta.env.VITE_DEMO_MODE === 'true' && (
-            <p className="text-sm text-white/60 text-center">
-              Demo mode: staff / staff123 or exec / exec123
-            </p>
-          )}
-
           {error && (
             <div className="p-3 bg-error/20 border border-error rounded-[var(--radius-control)] text-sm text-error" role="alert">
               {error}
@@ -136,26 +133,17 @@ export function LoginPage() {
             Sign In
           </Button>
 
-          <Button
-            type="button"
-            variant="outline"
-            size="md"
-            onClick={() => handleBypass('EXECUTIVE')}
-            className="w-full border-brandYellow/50 bg-brandYellow/10 text-brandYellow hover:border-brandYellow hover:bg-brandYellow/20"
-          >
-            Quick Bypass &rarr; Open Dashboard
-          </Button>
-
           <div className="mt-6 border-t border-white/10 pt-6">
             <p className="mb-3 text-center text-xs font-semibold uppercase tracking-[0.18em] text-white/40">
-              Quick Demo Access
+              Quick login (temporary)
             </p>
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-2 gap-3">
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => handleQuickAccess('exec')}
+                loading={loading}
+                onClick={() => void handleQuickLogin('exec')}
                 className="border-white/15 bg-white/5 text-xs text-white hover:border-white/25 hover:bg-white/15"
               >
                 Exec
@@ -164,21 +152,22 @@ export function LoginPage() {
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => handleQuickAccess('clerk')}
+                loading={loading}
+                onClick={() => void handleQuickLogin('admin')}
                 className="border-white/15 bg-white/5 text-xs text-white hover:border-white/25 hover:bg-white/15"
               >
                 Admin Clerk
               </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => handleQuickAccess('client')}
-                className="border-white/15 bg-white/5 text-xs text-white hover:border-white/25 hover:bg-white/15"
-              >
-                Client
-              </Button>
             </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => navigate('/track')}
+              className="mt-3 w-full border-white/15 bg-white/5 text-white hover:border-white/25 hover:bg-white/15"
+            >
+              Track your shipment as a client
+            </Button>
           </div>
         </form>
       </AuthCard>

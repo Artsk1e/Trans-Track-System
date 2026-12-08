@@ -33,23 +33,6 @@ const getStoredUser = (): User | null => {
 // Keep UI authorization aligned with the backend's three distinct roles.
 export const getFrontendRole = (backendRole: User['role']): FrontendRole => backendRole
 
-// DEMO ACCOUNTS: only active when VITE_DEMO_MODE=true (put it in client/.env.local, which is not committed).
-// They let you click through the screens without the backend. Remove once the real login is connected.
-const DEMO_MODE = import.meta.env.VITE_DEMO_MODE === 'true'
-const DEMO_ACCOUNTS = new Map<string, { password: string; user: User }>([
-  ['staff', { password: 'staff123', user: { user_id: 'demo-staff', username: 'staff', first_name: 'Demo', last_name: 'Staff', role: 'GATE_CLERK' } }],
-  ['exec', { password: 'exec123', user: { user_id: 'demo-exec', username: 'exec', first_name: 'Demo', last_name: 'Executive', role: 'EXECUTIVE' } }],
-])
-
-// Frontend-only demo users used by the "quick bypass" buttons. These let the
-// UI be explored when the API/seed data is unavailable. The backend still
-// validates the token on every real request, so this bypasses routing only.
-const BYPASS_USERS: Record<User['role'], User> = {
-  ADMIN: { user_id: 'demo-admin', username: 'admin', first_name: 'Demo', last_name: 'Administrator', role: 'ADMIN' },
-  EXECUTIVE: { user_id: 'demo-exec', username: 'exec', first_name: 'Demo', last_name: 'Executive', role: 'EXECUTIVE' },
-  GATE_CLERK: { user_id: 'demo-clerk', username: 'clerk', first_name: 'Demo', last_name: 'Gate Clerk', role: 'GATE_CLERK' },
-}
-
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [token, setToken] = useState<string | null>(() => getStoredToken())
   const [user, setUser] = useState<User | null>(() => (getStoredToken() ? getStoredUser() : null))
@@ -58,17 +41,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const loading = false
 
   const login = useCallback(async (username: string, password: string) => {
-    if (DEMO_MODE) {
-      const demo = DEMO_ACCOUNTS.get(username.trim().toLowerCase())
-      if (demo && demo.password === password) {
-        localStorage.setItem(TOKEN_KEY, 'demo-token')
-        localStorage.setItem(USER_KEY, JSON.stringify(demo.user))
-        setToken('demo-token')
-        setUser(demo.user)
-        return { success: true, user: demo.user, frontendRole: getFrontendRole(demo.user.role) }
-      }
-    }
-
     const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api'
     const response = await axios.post<LoginResponse>(`${API_BASE_URL}/auth/login`, {
       username,
@@ -87,14 +59,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, [])
 
-  const demoLogin = useCallback((role: User['role']) => {
-    const demoUser = BYPASS_USERS[role]
-    localStorage.setItem(TOKEN_KEY, 'demo-token')
-    localStorage.setItem(USER_KEY, JSON.stringify(demoUser))
-    setToken('demo-token')
-    setUser(demoUser)
-  }, [])
-
   const logout = useCallback(() => {
     localStorage.removeItem(TOKEN_KEY)
     localStorage.removeItem(USER_KEY)
@@ -107,9 +71,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     token,
     loading,
     login,
-    demoLogin,
     logout
-  }), [user, token, loading, login, demoLogin, logout])
+  }), [user, token, loading, login, logout])
 
   return (
     <AuthContext.Provider value={value}>
