@@ -7,6 +7,7 @@ import { useAuth } from '@/contexts/auth-context'
 import { useNavigate } from 'react-router-dom'
 import { useCallback, useEffect, useMemo, useState, type Dispatch, type SetStateAction } from 'react'
 import axios from 'axios'
+import { downloadTextFile } from '@/lib/waybill-utils'
 
 interface ExecutiveSummary {
   voyage_number: string
@@ -129,6 +130,14 @@ function formatPerformanceValue(value: number, metric: PerformanceMetric): strin
   return `${value.toLocaleString('en-PH', { maximumFractionDigits: 0 })} sqft`
 }
 
+function csvCell(value: string | number): string {
+  const text = String(value)
+  const safeText = typeof value === 'string' && /^[\t\r\n ]*[=+\-@]/.test(text)
+    ? `'${text}`
+    : text
+  return `"${safeText.replace(/"/g, '""')}"`
+}
+
 function ErrorPanel({ message, onRetry }: { message: string; onRetry: () => void }) {
   return (
     <div className="rounded-xl border border-error/30 bg-error/5 p-5" role="alert">
@@ -168,6 +177,21 @@ export function DashboardPage() {
       void loadPanel('/master/voyages', setVoyages)
       void loadPanel('/admin/audit-logs?table=waybills&limit=5', setActivity)
     }
+  }
+
+  const exportReport = () => {
+    const header = ['Voyage Number', 'Vessel', 'Bookings', 'Booked Revenue (PHP)', 'Booked Cargo (sqft)', 'Status']
+    const rows = summary.data.map((voyage) => [
+      voyage.voyage_number,
+      voyage.vessel_name,
+      numberValue(voyage.total_bookings),
+      numberValue(voyage.total_revenue),
+      numberValue(voyage.total_deck_usage),
+      voyage.voyage_status,
+    ])
+    const csv = [header, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n')
+    const reportDate = new Date().toISOString().slice(0, 10)
+    downloadTextFile(`executive-voyage-report-${reportDate}.csv`, `\uFEFF${csv}`)
   }
 
   useEffect(() => {
@@ -216,9 +240,20 @@ export function DashboardPage() {
               : 'Live bookings, revenue, and cargo-space analysis by voyage.'}
           </p>
         </div>
-        <Button type="button" variant="outline" size="sm" loading={refreshing} onClick={refreshDashboard}>
-          Refresh dashboard
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={summary.loading || summary.error || summary.data.length === 0}
+            onClick={exportReport}
+          >
+            Export voyage report
+          </Button>
+          <Button type="button" variant="outline" size="sm" loading={refreshing} onClick={refreshDashboard}>
+            Refresh dashboard
+          </Button>
+        </div>
       </header>
 
       {summary.error && (

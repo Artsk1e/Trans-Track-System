@@ -209,18 +209,16 @@ Request/response examples for all Trans-Track REST endpoints. Used for contract 
 ```json
 {
   "success": true,
-  "data": {
-    "active_voyages": 3,
-    "total_capacity_sqft": 15000,
-    "used_capacity_sqft": 8400,
-    "utilization_pct": 56,
-    "total_cabin_rooms": 150,
-    "used_cabin_rooms": 72,
-    "room_utilization_pct": 48,
-    "waybills_today": 47,
-    "revenue_today": 1250000,
-    "pending_payments": 230000
-  }
+  "data": [
+    {
+      "voyage_number": "V-101",
+      "vessel_name": "MV Trans-Asia 1",
+      "total_bookings": 23,
+      "total_revenue": 1250000,
+      "total_deck_usage": 8400,
+      "voyage_status": "DEPARTED"
+    }
+  ]
 }
 ```
 
@@ -232,13 +230,19 @@ Request/response examples for all Trans-Track REST endpoints. Used for contract 
   "data": {
     "voyage_number": "V-101",
     "vessel_name": "MV Trans-Asia 1",
-    "deck": { "total": 5000, "used": 1800, "remaining": 3200, "utilization_pct": 36 },
-    "cabins": { "total": 50, "used": 15, "remaining": 35, "utilization_pct": 30 },
-    "waybills": [
-      { "waybill_number": "WB-2024-001234", "client": "San Miguel Corp", "cargo_sqft": 120, "rooms": 1, "status": "LOADED" }
-    ]
+    "total_deck_sqft": 5000,
+    "remaining_sqft": 3200,
+    "total_cabin_rooms": 50,
+    "remaining_rooms": 35,
+    "used_sqft": 1800,
+    "used_rooms": 15,
+    "waybills_count": 23
   }
 }
+```
+**Response (404)** — voyage not found:
+```json
+{ "success": false, "error": "Voyage not found" }
 ```
 
 ---
