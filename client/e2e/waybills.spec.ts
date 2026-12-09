@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import axe from 'axe-core/webdriver'
+import AxeBuilder from '@axe-core/playwright'
 
 /**
  * Waybills Page Tests (GATE_CLERK route)
@@ -13,8 +13,8 @@ test.describe('Waybills Page - /waybills', () => {
   test.beforeEach(async ({ page }) => {
     // Login as GATE_CLERK
     await page.goto('/login')
-    await page.fill('input[name="username"], #username', 'clerk_user')
-    await page.fill('input[name="password"], #password', 'ClerkPass123!')
+    await page.fill('input[name="username"], #username', 'clerk')
+    await page.fill('input[name="password"], #password', 'Tt-UbS7w8E7_tGi')
     await page.click('button[type="submit"]')
     await page.waitForURL('/waybills')
   })

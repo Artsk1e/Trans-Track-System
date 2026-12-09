@@ -16,21 +16,21 @@ test.describe('API Integration Tests', () => {
     // Get auth token once
     try {
       const response = await axios.post(`${API_BASE}/auth/login`, {
-        username: 'exec_user',
-        password: 'ExecPass123!'
+        username: 'exec',
+        password: 'Tt-Xe9k2mQp4Rw7'
       })
       if (response.data.success) {
         accessToken = response.data.token
       }
-    } catch (e) {
+    } catch {
       console.log('Could not authenticate for API tests')
     }
   })
 
   test('1. POST /api/auth/login -> should return user with role', async () => {
     const response = await axios.post(`${API_BASE}/auth/login`, {
-      username: 'exec_user',
-      password: 'ExecPass123!'
+      username: 'exec',
+      password: 'Tt-Xe9k2mQp4Rw7'
     })
     
     expect(response.status).toBe(200)
@@ -73,7 +73,7 @@ test.describe('API Integration Tests', () => {
   test('5. POST /api/gate/check-in -> should enforce single-entry constraint', async () => {
     // First check-in
     const firstCheckin = await axios.post(`${API_BASE}/gate/check-in`, {
-      waybill_id: 'WB-2026-000001',
+      waybill_id: 'WB-DEMO-000001',
       driver_phone: '+639123456789'
     }, {
       headers: { [AUTH_HEADER]: `Bearer ${accessToken}` }
@@ -85,7 +85,7 @@ test.describe('API Integration Tests', () => {
     // Try duplicate check-in - should return 409
     try {
       await axios.post(`${API_BASE}/gate/check-in`, {
-        waybill_id: 'WB-2026-000001',
+        waybill_id: 'WB-DEMO-000001',
         driver_phone: '+639123456789'
       }, {
         headers: { [AUTH_HEADER]: `Bearer ${accessToken}` }

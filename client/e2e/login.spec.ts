@@ -30,8 +30,8 @@ test.describe('Login Page - /login', () => {
 
   test('should redirect EXEC user to dashboard on valid login', async ({ page }) => {
     // Login as executive
-    await page.fill('input[name="username"], #username', 'exec_user')
-    await page.fill('input[name="password"], #password', 'ExecPass123!')
+    await page.fill('input[name="username"], #username', 'exec')
+    await page.fill('input[name="password"], #password', 'Tt-Xe9k2mQp4Rw7')
     await page.click('button[type="submit"]')
     
     // Wait for redirect
@@ -41,8 +41,8 @@ test.describe('Login Page - /login', () => {
 
   test('should redirect GATE_CLERK user to /waybills on valid login', async ({ page }) => {
     // Login as gate clerk
-    await page.fill('input[name="username"], #username', 'clerk_user')
-    await page.fill('input[name="password"], #password', 'ClerkPass123!')
+    await page.fill('input[name="username"], #username', 'clerk')
+    await page.fill('input[name="password"], #password', 'Tt-UbS7w8E7_tGi')
     await page.click('button[type="submit"]')
     
     // Wait for redirect
@@ -93,12 +93,12 @@ test.describe('Login Page - /login', () => {
   test('keyboard navigation: should work with keyboard only', async ({ page }) => {
     // Tab to username field
     await page.keyboard.press('Tab')
-    await page.keyboard.type('exec_user')
+    await page.keyboard.type('exec')
     
     // Tab to password field
     await page.keyboard.press('Tab')
     await page.keyboard.press('Backspace') // Clear default
-    await page.keyboard.type('ExecPass123!')
+    await page.keyboard.type('Tt-Xe9k2mQp4Rw7')
     
     // Tab to submit button
     await page.keyboard.press('Tab')

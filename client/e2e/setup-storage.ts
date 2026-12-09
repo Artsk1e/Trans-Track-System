@@ -22,9 +22,9 @@ interface TestUser {
 }
 
 const testUsers: TestUser[] = [
-  { username: 'clerk_user', password: 'ClerkPass123!', role: 'GATE_CLERK', outputPath: 'waybill-user.json' },
-  { username: 'clerk_user', password: 'ClerkPass123!', role: 'GATE_CLERK', outputPath: 'staff-user.json' },
-  { username: 'exec_user', password: 'ExecPass123!', role: 'EXECUTIVE', outputPath: 'dashboard-user.json' },
+  { username: 'clerk', password: 'Tt-UbS7w8E7_tGi', role: 'GATE_CLERK', outputPath: 'waybill-user.json' },
+  { username: 'clerk', password: 'Tt-UbS7w8E7_tGi', role: 'GATE_CLERK', outputPath: 'staff-user.json' },
+  { username: 'exec', password: 'Tt-Xe9k2mQp4Rw7', role: 'EXECUTIVE', outputPath: 'dashboard-user.json' },
 ]
 
 async function loginAndSaveStorage(browser: Browser, user: TestUser): Promise<Page> {
@@ -78,7 +78,7 @@ async function main() {
       console.error('Server is not running. Start with: npm run preview')
       process.exit(1)
     })
-  } catch (error) {
+  } catch {
     console.error('Could not connect to server')
     console.error('Please start the server first: cd client && npm run preview')
     process.exit(1)

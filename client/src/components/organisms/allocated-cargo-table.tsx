@@ -1,4 +1,4 @@
-import { forwardRef } from 'react'
+import { forwardRef, useEffect, useRef } from 'react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
@@ -15,6 +15,13 @@ export interface AllocatedCargo {
   waybillNo: string
   clientName: string
   spaceUsedSqft: number
+  status?: string
+}
+
+export interface AllocatedCargoSelection {
+  selected: string[]
+  onToggle: (waybillNo: string) => void
+  isSelectable?: (allocation: AllocatedCargo) => boolean
 }
 
 export interface AllocatedCargoTableProps {
@@ -22,6 +29,7 @@ export interface AllocatedCargoTableProps {
   loading?: boolean
   emptyMessage?: string
   onWaybillClick?: (waybillNo: string) => void
+  selection?: AllocatedCargoSelection
   pagination?: {
     currentPage: number
     totalPages: number
@@ -31,7 +39,34 @@ export interface AllocatedCargoTableProps {
 }
 
 export const AllocatedCargoTable = forwardRef<HTMLDivElement, AllocatedCargoTableProps>(
-  ({ className, allocations, loading = false, emptyMessage = 'No allocated cargo.', onWaybillClick, pagination, ...props }, ref) => {
+  ({ className, allocations, loading = false, emptyMessage = 'No allocated cargo.', onWaybillClick, selection, pagination, ...props }, ref) => {
+    const columnCount = selection ? 5 : 4
+    const selectableAllocations = selection
+      ? allocations.filter((allocation) =>
+          selection.isSelectable ? selection.isSelectable(allocation) : true
+        )
+      : []
+    const selectedCount = selection
+      ? selectableAllocations.filter((allocation) => selection.selected.includes(allocation.waybillNo)).length
+      : 0
+    const allSelected = selectableAllocations.length > 0 && selectedCount === selectableAllocations.length
+    const someSelected = selectedCount > 0 && !allSelected
+    const selectAllRef = useRef<HTMLInputElement>(null)
+
+    useEffect(() => {
+      if (selectAllRef.current) selectAllRef.current.indeterminate = someSelected
+    }, [someSelected])
+
+    const handleToggleAll = () => {
+      if (!selection) return
+      selectableAllocations.forEach((allocation) => {
+        const alreadySelected = selection.selected.includes(allocation.waybillNo)
+        if (allSelected ? alreadySelected : !alreadySelected) {
+          selection.onToggle(allocation.waybillNo)
+        }
+      })
+    }
+
     return (
       <div
         ref={ref}
@@ -44,15 +79,29 @@ export const AllocatedCargoTable = forwardRef<HTMLDivElement, AllocatedCargoTabl
         <Table>
           <TableHeader>
             <TableRow className="border-b-0 hover:bg-transparent">
+              {selection && (
+                <TableHead className="w-10">
+                  <input
+                    ref={selectAllRef}
+                    type="checkbox"
+                    className="h-4 w-4 accent-brandYellow"
+                    checked={allSelected}
+                    onChange={handleToggleAll}
+                    disabled={selectableAllocations.length === 0}
+                    aria-label="Select all loadable waybills"
+                  />
+                </TableHead>
+              )}
               <TableHead className="w-[140px]">Waybill No</TableHead>
               <TableHead className="text-center">Shipper</TableHead>
+              <TableHead className="text-center">Status</TableHead>
               <TableHead className="text-right">Space Used (sq.ft)</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {loading ? (
               <TableRow>
-                <TableCell colSpan={3} className="h-32 text-center">
+                <TableCell colSpan={columnCount} className="h-32 text-center">
                   <div className="flex items-center justify-center gap-2 text-textMuted">
                     <svg className="animate-spin h-5 w-5 text-brandYellow" viewBox="0 0 24 24" aria-hidden="true">
                       <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
@@ -64,13 +113,25 @@ export const AllocatedCargoTable = forwardRef<HTMLDivElement, AllocatedCargoTabl
               </TableRow>
             ) : allocations.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={3} className="h-32 text-center text-textMuted">
+                <TableCell colSpan={columnCount} className="h-32 text-center text-textMuted">
                   {emptyMessage}
                 </TableCell>
               </TableRow>
             ) : (
               allocations.map((allocation, index) => (
                 <TableRow key={`${allocation.waybillNo}-${index}`} className="table-row-hover">
+                  {selection && (
+                    <TableCell>
+                      <input
+                        type="checkbox"
+                        className="h-4 w-4 accent-brandYellow"
+                        checked={selection.selected.includes(allocation.waybillNo)}
+                        onChange={() => selection.onToggle(allocation.waybillNo)}
+                        disabled={selection.isSelectable ? !selection.isSelectable(allocation) : false}
+                        aria-label={`Select waybill ${allocation.waybillNo}`}
+                      />
+                    </TableCell>
+                  )}
                   <TableCell className="font-mono">
                     <button
                       type="button"
@@ -81,6 +142,7 @@ export const AllocatedCargoTable = forwardRef<HTMLDivElement, AllocatedCargoTabl
                     </button>
                   </TableCell>
                   <TableCell className="text-center">{allocation.clientName}</TableCell>
+                  <TableCell className="text-center text-textMuted">{allocation.status || '—'}</TableCell>
                   <TableCell className="text-right font-medium tabular-nums">
                     {allocation.spaceUsedSqft.toLocaleString()}
                   </TableCell>

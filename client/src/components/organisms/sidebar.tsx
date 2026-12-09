@@ -18,7 +18,6 @@ export interface SidebarProps {
 const navItems = {
   GATE_CLERK: [
     { route: '/waybills', icon: 'FileText' as const, label: 'Waybills' },
-    { route: '/deck-allocation', icon: 'Truck' as const, label: 'Deck Allocation' },
   ],
   EXECUTIVE: [
     { route: '/dashboard', icon: 'BarChart' as const, label: 'Dashboard' },

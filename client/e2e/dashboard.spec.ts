@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import axe from 'axe-core/webdriver'
+import AxeBuilder from '@axe-core/playwright'
 
 /**
  * Dashboard Page Tests (EXECUTIVE route)
@@ -13,8 +13,8 @@ test.describe('Dashboard Page - /dashboard', () => {
   test.beforeEach(async ({ page }) => {
     // Login as EXECUTIVE
     await page.goto('/login')
-    await page.fill('input[name="username"], #username', 'exec_user')
-    await page.fill('input[name="password"], #password', 'ExecPass123!')
+    await page.fill('input[name="username"], #username', 'exec')
+    await page.fill('input[name="password"], #password', 'Tt-Xe9k2mQp4Rw7')
     await page.click('button[type="submit"]')
     await page.waitForURL('/dashboard')
   })

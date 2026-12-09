@@ -34,6 +34,13 @@ const statusOptions = [
   { value: 'Delivered', label: 'Delivered' },
 ]
 
+const NEXT_STATUS: Record<string, { code: string; label: string }> = {
+  'Gate Checked In': { code: 'STAGED', label: 'Staged' },
+  Staged: { code: 'LOADED', label: 'Loaded' },
+  Loaded: { code: 'IN_TRANSIT', label: 'In Transit' },
+  'In Transit': { code: 'DELIVERED', label: 'Delivered' },
+}
+
 const cargoTypeOptions: SelectOption[] = [
   { value: 'ROLLING_CARGO', label: 'Rolling cargo / vehicles' },
   { value: 'LOOSE_CARGO', label: 'Loose cargo' },
@@ -144,11 +151,17 @@ export function WaybillsPage() {
   const [driverPhone, setDriverPhone] = useState('')
   const [checkingIn, setCheckingIn] = useState(false)
   const [checkInError, setCheckInError] = useState('')
+  const [statusUpdating, setStatusUpdating] = useState(false)
+  const [statusError, setStatusError] = useState('')
+  const [cancelling, setCancelling] = useState(false)
   const [form, setForm] = useState(emptyForm)
   const [errors, setErrors] = useState<Partial<Record<FormField, string>>>({})
   const [notice, setNotice] = useState('')
   const [createdTrackingCode, setCreatedTrackingCode] = useState('')
   const [copyMessage, setCopyMessage] = useState('')
+  const [driverTrackingLink, setDriverTrackingLink] = useState('')
+  const [driverTrackingExpiry, setDriverTrackingExpiry] = useState('')
+  const [driverCopyMessage, setDriverCopyMessage] = useState('')
   const [bookingClients, setBookingClients] = useState<BookingClient[]>([])
   const [bookingVoyages, setBookingVoyages] = useState<BookingVoyage[]>([])
   const [bookingOptionsLoading, setBookingOptionsLoading] = useState(false)
@@ -296,6 +309,7 @@ export function WaybillsPage() {
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
   const page = Math.min(currentPage, totalPages)
   const pageRows = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
+  const nextStatus = selected ? NEXT_STATUS[selected.current_status] : undefined
 
   const updateForm = (field: FormField, value: string) => {
     setForm((prev) => ({ ...prev, [field]: value }))
@@ -310,6 +324,9 @@ export function WaybillsPage() {
     setNotice('')
     setCreatedTrackingCode('')
     setCopyMessage('')
+    setDriverTrackingLink('')
+    setDriverTrackingExpiry('')
+    setDriverCopyMessage('')
     setShowNewWaybillDialog(true)
   }
 
@@ -321,6 +338,7 @@ export function WaybillsPage() {
     setSelected(waybill)
     setDriverPhone('')
     setCheckInError('')
+    setStatusError('')
   }
 
   const handleCreate = async (e: FormEvent) => {
@@ -393,6 +411,15 @@ export function WaybillsPage() {
     }
   }
 
+  const handleCopyDriverLink = async () => {
+    try {
+      await navigator.clipboard.writeText(driverTrackingLink)
+      setDriverCopyMessage('Driver link copied.')
+    } catch {
+      setDriverCopyMessage('Copy was unavailable. Select and copy the link above.')
+    }
+  }
+
   const handleCheckIn = async (e: FormEvent) => {
     e.preventDefault()
     if (!selected) return
@@ -412,7 +439,11 @@ export function WaybillsPage() {
     try {
       const response = await axios.post<{
         success: boolean
-        data?: { waybill_id: string }
+        data?: {
+          waybill_id: string
+          temp_gps_token?: string
+          token_expires_at?: string
+        }
       }>(`${API_BASE_URL}/gate/check-in`, {
         waybill_id: selected.waybill_id,
         driver_phone: phone,
@@ -423,6 +454,12 @@ export function WaybillsPage() {
         throw new Error('The server did not confirm gate check-in.')
       }
 
+      const arrival = response.data.data
+      setDriverTrackingLink(
+        arrival.temp_gps_token ? `${window.location.origin}/track/${arrival.temp_gps_token}` : ''
+      )
+      setDriverTrackingExpiry(arrival.token_expires_at ?? '')
+      setDriverCopyMessage('')
       setNotice(`Truck for ${selected.waybill_id} checked in successfully.`)
       setCreatedTrackingCode('')
       setCopyMessage('')
@@ -433,6 +470,71 @@ export function WaybillsPage() {
       setCheckInError(getApiErrorMessage(error))
     } finally {
       setCheckingIn(false)
+    }
+  }
+
+  const handleAdvanceStatus = async () => {
+    if (!selected) return
+    const next = NEXT_STATUS[selected.current_status]
+    if (!next) return
+    if (!token) {
+      setStatusError('Your session is missing. Please sign in again.')
+      return
+    }
+
+    setStatusUpdating(true)
+    setStatusError('')
+    try {
+      const response = await axios.patch<{ success: boolean }>(
+        `${API_BASE_URL}/gate/waybills/${encodeURIComponent(selected.waybill_id)}/status`,
+        { status: next.code },
+        { headers: { Authorization: `Bearer ${token}` } }
+      )
+      if (!response.data?.success) {
+        throw new Error('The server did not confirm the status update.')
+      }
+
+      setNotice(`${selected.waybill_id} moved to ${next.label}.`)
+      setCreatedTrackingCode('')
+      setCopyMessage('')
+      setSelected((current) => (current ? { ...current, current_status: next.label } : current))
+      setReloadKey((key) => key + 1)
+    } catch (error) {
+      setStatusError(getApiErrorMessage(error))
+    } finally {
+      setStatusUpdating(false)
+    }
+  }
+
+  const handleCancelWaybill = async () => {
+    if (!selected) return
+    if (!window.confirm(`Cancel ${selected.waybill_id}? This restores the voyage deck space.`)) return
+    if (!token) {
+      setStatusError('Your session is missing. Please sign in again.')
+      return
+    }
+
+    setCancelling(true)
+    setStatusError('')
+    try {
+      const response = await axios.post<{ success: boolean }>(
+        `${API_BASE_URL}/waybills/${encodeURIComponent(selected.waybill_id)}/cancel`,
+        {},
+        { headers: { Authorization: `Bearer ${token}` } }
+      )
+      if (!response.data?.success) {
+        throw new Error('The server did not confirm the cancellation.')
+      }
+
+      setNotice(`${selected.waybill_id} was cancelled.`)
+      setCreatedTrackingCode('')
+      setCopyMessage('')
+      setSelected(null)
+      setReloadKey((key) => key + 1)
+    } catch (error) {
+      setStatusError(getApiErrorMessage(error))
+    } finally {
+      setCancelling(false)
     }
   }
 
@@ -452,6 +554,30 @@ export function WaybillsPage() {
             </div>
           )}
           {copyMessage && <p className="mt-2 text-sm">{copyMessage}</p>}
+        </div>
+      )}
+
+      {driverTrackingLink && (
+        <div className="mb-4 rounded-[var(--radius-control)] border border-info/40 bg-info/10 p-3 text-sm" role="status">
+          <p className="font-semibold text-heading">Driver tracking link</p>
+          <p className="mt-1 text-textMuted">Send this link to the driver so they can share their GPS position.</p>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <a
+              href={driverTrackingLink}
+              target="_blank"
+              rel="noreferrer"
+              className="break-all font-medium text-info underline"
+            >
+              {driverTrackingLink}
+            </a>
+            <Button type="button" variant="outline" size="sm" onClick={() => void handleCopyDriverLink()}>
+              Copy driver link
+            </Button>
+          </div>
+          {driverTrackingExpiry && (
+            <p className="mt-1 text-xs text-textMuted">Link expires {formatDateTime(driverTrackingExpiry)}</p>
+          )}
+          {driverCopyMessage && <p className="mt-1 text-sm">{driverCopyMessage}</p>}
         </div>
       )}
 
@@ -659,6 +785,24 @@ export function WaybillsPage() {
                 <dt className="text-textMuted">Gate Check-in</dt>
                 <dd className="font-medium text-heading">{formatDateTime(selected.gate_checkin_time)}</dd>
               </dl>
+              {statusError && (
+                <p className="mt-4 rounded-lg border border-error/30 bg-error/5 p-3 text-sm text-error" role="alert">
+                  {statusError}
+                </p>
+              )}
+              {nextStatus && (
+                <div className="mt-4">
+                  <Button
+                    type="button"
+                    variant="primary"
+                    onClick={() => void handleAdvanceStatus()}
+                    loading={statusUpdating}
+                    disabled={statusUpdating || cancelling}
+                  >
+                    Move to {nextStatus.label}
+                  </Button>
+                </div>
+              )}
               {selected.current_status === 'Booked' && !selected.gate_checkin_time && (
                 <form onSubmit={handleCheckIn} className="mt-5 space-y-4" noValidate>
                   {checkInError && (
@@ -683,6 +827,19 @@ export function WaybillsPage() {
                     Check in truck
                   </Button>
                 </form>
+              )}
+              {selected.current_status === 'Booked' && (
+                <div className="mt-4">
+                  <Button
+                    type="button"
+                    variant="danger"
+                    onClick={() => void handleCancelWaybill()}
+                    loading={cancelling}
+                    disabled={cancelling || checkingIn || statusUpdating}
+                  >
+                    Cancel waybill
+                  </Button>
+                </div>
               )}
               <DialogFooter>
                 <Button variant="secondary" onClick={() => setSelected(null)}>Close</Button>

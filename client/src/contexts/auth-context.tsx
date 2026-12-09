@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useCallback, useMemo } from 'react'
+import { createContext, useContext, useState, useCallback, useEffect, useMemo } from 'react'
 import axios from 'axios'
 import type { User, AuthContextType, FrontendRole } from '@/types/auth'
 
@@ -64,6 +64,29 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     localStorage.removeItem(USER_KEY)
     setToken(null)
     setUser(null)
+  }, [])
+
+  // Expired or revoked tokens must not leave the UI in a half-signed-in state:
+  // clear the session and send the user to the login page on any non-login 401.
+  useEffect(() => {
+    const interceptorId = axios.interceptors.response.use(
+      (response) => response,
+      (error: unknown) => {
+        const isAuthError = axios.isAxiosError(error) && error.response?.status === 401
+        const requestUrl = axios.isAxiosError(error) ? error.config?.url ?? '' : ''
+        if (isAuthError && !requestUrl.includes('/auth/login') && getStoredToken()) {
+          localStorage.removeItem(TOKEN_KEY)
+          localStorage.removeItem(USER_KEY)
+          setToken(null)
+          setUser(null)
+          if (window.location.pathname !== '/login') {
+            window.location.assign('/login')
+          }
+        }
+        return Promise.reject(error)
+      }
+    )
+    return () => axios.interceptors.response.eject(interceptorId)
   }, [])
 
   const value = useMemo(() => ({

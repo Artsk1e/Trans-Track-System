@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import axe from 'axe-core/webdriver'
+import AxeBuilder from '@axe-core/playwright'
 
 /**
  * Schedule Page Tests

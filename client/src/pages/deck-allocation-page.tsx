@@ -55,6 +55,11 @@ export function DeckAllocationPage() {
   const [loading, setLoading] = useState(true)
   const [allocLoading, setAllocLoading] = useState(false)
   const [error, setError] = useState('')
+  const [selectedWaybills, setSelectedWaybills] = useState<string[]>([])
+  const [actionLoading, setActionLoading] = useState(false)
+  const [actionError, setActionError] = useState('')
+  const [actionNotice, setActionNotice] = useState('')
+  const [allocRefreshKey, setAllocRefreshKey] = useState(0)
 
   const load = useCallback(async () => {
     if (!token) {
@@ -100,6 +105,7 @@ export function DeckAllocationPage() {
   useEffect(() => {
     const controller = new AbortController()
     const loadAllocations = async () => {
+      setSelectedWaybills([])
       if (!selectedVoyage || !token) {
         setAllocations([])
         return
@@ -114,6 +120,7 @@ export function DeckAllocationPage() {
           waybillNo: waybill.waybill_number,
           clientName: waybill.client_name,
           spaceUsedSqft: Number(waybill.cargo_sqft) || 0,
+          status: waybill.status,
         })))
       } catch {
         if (!controller.signal.aborted) setAllocations([])
@@ -123,7 +130,37 @@ export function DeckAllocationPage() {
     }
     void loadAllocations()
     return () => controller.abort()
-  }, [selectedVoyage, token])
+  }, [allocRefreshKey, selectedVoyage, token])
+
+  const isLoadable = (status?: string) =>
+    !!status && !['Loaded', 'In Transit', 'Delivered'].includes(status)
+
+  const handleLoadSelected = async () => {
+    if (!selectedVoyage || !token || selectedWaybills.length === 0) return
+
+    setActionLoading(true)
+    setActionError('')
+    setActionNotice('')
+    try {
+      const response = await axios.post<{ success: boolean; data?: { loaded_count: number } }>(
+        `${API_BASE_URL}/operations/voyages/${selectedVoyage.voyage_id}/load`,
+        { waybill_ids: selectedWaybills },
+        { headers: { Authorization: `Bearer ${token}` } }
+      )
+      if (!response.data?.success) {
+        throw new Error('The server did not confirm the loading action.')
+      }
+
+      const loadedCount = response.data.data?.loaded_count ?? selectedWaybills.length
+      setActionNotice(`${loadedCount} waybill${loadedCount === 1 ? '' : 's'} marked as loaded.`)
+      setSelectedWaybills([])
+      setAllocRefreshKey((key) => key + 1)
+    } catch (err) {
+      setActionError(getApiErrorMessage(err))
+    } finally {
+      setActionLoading(false)
+    }
+  }
 
   const totalSpace = Number(selectedVessel?.total_deck_sqft ?? 0)
   const remainingSpace = selectedVoyage ? Number(selectedVoyage.remaining_sqft) : totalSpace
@@ -220,21 +257,47 @@ export function DeckAllocationPage() {
                 title="ALLOCATED CARGO"
                 className="px-0 py-2"
                 action={
-                  <Button variant="ghost" size="sm" className="text-gold-link font-semibold" onClick={() => navigate('/waybills')}>
-                    View all
-                    <Icon name="ChevronRight" size="sm" className="ml-1" aria-hidden="true" />
-                  </Button>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => void handleLoadSelected()}
+                      loading={actionLoading}
+                      disabled={actionLoading || selectedWaybills.length === 0}
+                    >
+                      Load selected ({selectedWaybills.length})
+                    </Button>
+                    <Button variant="ghost" size="sm" className="text-gold-link font-semibold" onClick={() => navigate('/waybills')}>
+                      View all
+                      <Icon name="ChevronRight" size="sm" className="ml-1" aria-hidden="true" />
+                    </Button>
+                  </div>
                 }
               />
+              {actionError && (
+                <p className="rounded-lg border border-error/30 bg-error/5 p-3 text-sm text-error" role="alert">
+                  {actionError}
+                </p>
+              )}
+              {actionNotice && (
+                <p className="rounded-lg border border-success-bg bg-success-bg/20 p-3 text-sm text-success-text" role="status">
+                  {actionNotice}
+                </p>
+              )}
               <AllocatedCargoTable
                 allocations={allocations}
                 loading={allocLoading}
                 emptyMessage={selectedVoyage ? 'No cargo allocated to this voyage yet.' : 'Select a vessel with an upcoming voyage.'}
                 onWaybillClick={(waybillNo) => navigate(`/waybills?search=${encodeURIComponent(waybillNo)}`)}
-                pagination={{
-                  currentPage: 1,
-                  totalPages: 1,
-                  onPageChange: (page) => console.log('Page:', page),
+                selection={{
+                  selected: selectedWaybills,
+                  onToggle: (waybillNo) =>
+                    setSelectedWaybills((current) =>
+                      current.includes(waybillNo)
+                        ? current.filter((id) => id !== waybillNo)
+                        : [...current, waybillNo]
+                    ),
+                  isSelectable: (allocation) => isLoadable(allocation.status),
                 }}
               />
             </div>

@@ -17,13 +17,13 @@ test.describe('Auto-Deduction Engine Tests', () => {
     // Authenticate as authorized user
     try {
       const response = await axios.post(`${API_BASE}/auth/login`, {
-        username: 'clerk_user',
-        password: 'ClerkPass123!'
+        username: 'clerk',
+        password: 'Tt-UbS7w8E7_tGi'
       })
       if (response.data.success) {
         accessToken = response.data.token
       }
-    } catch (e) {
+    } catch {
       console.log('Could not authenticate for auto-deduction tests')
     }
   })

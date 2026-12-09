@@ -12,19 +12,19 @@ const AUTH_HEADER = 'Authorization'
 
 test.describe('Single-Entry Gate Constraint Tests', () => {
   let accessToken: string
-  const testWaybillId = 'WB-2026-000001'
+  const testWaybillId = 'WB-DEMO-000001'
 
   test.beforeAll(async () => {
     // Authenticate as GATE_CLERK
     try {
       const response = await axios.post(`${API_BASE}/auth/login`, {
-        username: 'clerk_user',
-        password: 'ClerkPass123!'
+        username: 'clerk',
+        password: 'Tt-UbS7w8E7_tGi'
       })
       if (response.data.success) {
         accessToken = response.data.token
       }
-    } catch (e) {
+    } catch {
       console.log('Could not authenticate for gate tests')
     }
   })

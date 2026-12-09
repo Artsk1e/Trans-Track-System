@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import axe from 'axe-core/webdriver'
+import AxeBuilder from '@axe-core/playwright'
 
 /**
  * Deck Allocation Page Tests (STAFF route)
@@ -7,13 +7,11 @@ import axe from 'axe-core/webdriver'
  */
 
 test.describe('Deck Allocation Page - /deck-allocation', () => {
-  test.use({ storageState: 'staff-user.json' })
-
   test.beforeEach(async ({ page }) => {
-    // Login as GATE_CLERK
+    // Login as ADMIN — deck allocation is an admin-only route
     await page.goto('/login')
-    await page.fill('input[name="username"], #username', 'clerk_user')
-    await page.fill('input[name="password"], #password', 'ClerkPass123!')
+    await page.fill('input[name="username"], #username', 'admin')
+    await page.fill('input[name="password"], #password', 'Tt-bNqaT3Q85mwU')
     await page.click('button[type="submit"]')
     await page.goto('/deck-allocation')
   })
