@@ -205,6 +205,7 @@ Request/response examples for all Trans-Track REST endpoints. Used for contract 
 ## Executive (EXECUTIVE role)
 
 ### GET `/api/executive/summary`
+**Query (optional)**: `?from=YYYY-MM-DD&to=YYYY-MM-DD` filters voyages by scheduled departure date; either bound may be omitted and both bounds are inclusive.
 **Response (200)**
 ```json
 {
@@ -216,10 +217,21 @@ Request/response examples for all Trans-Track REST endpoints. Used for contract 
       "total_bookings": 23,
       "total_revenue": 1250000,
       "total_deck_usage": 8400,
-      "voyage_status": "DEPARTED"
+      "voyage_status": "DEPARTED",
+      "voyage_id": 1,
+      "departure": "2026-12-01T06:00:00.000Z",
+      "paid_waybills": 12,
+      "partially_paid_waybills": 3,
+      "unpaid_waybills": 7,
+      "refunded_waybills": 1
     }
   ]
 }
+```
+Payment-status fields are waybill counts. `total_revenue` is the sum of booked freight charges, not confirmed cash collections; the current schema does not record payment amounts or payment dates.
+**Response (400)** — malformed date or `from` later than `to`:
+```json
+{ "success": false, "error": "from must be a valid YYYY-MM-DD date." }
 ```
 
 ### GET `/api/executive/voyages/:id/capacity`

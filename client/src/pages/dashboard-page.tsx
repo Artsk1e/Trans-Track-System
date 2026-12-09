@@ -10,12 +10,36 @@ import axios from 'axios'
 import { downloadTextFile } from '@/lib/waybill-utils'
 
 interface ExecutiveSummary {
+  voyage_id: number
   voyage_number: string
   vessel_name: string
+  departure: string
   total_bookings: number | string | null
   total_revenue: number | string | null
   total_deck_usage: number | string | null
   voyage_status: string
+  paid_waybills: number | string | null
+  partially_paid_waybills: number | string | null
+  unpaid_waybills: number | string | null
+  refunded_waybills: number | string | null
+}
+
+interface VoyageCapacityDetail {
+  voyage_number: string
+  vessel_name: string
+  total_deck_sqft: number | string
+  remaining_sqft: number | string
+  total_cabin_rooms: number
+  remaining_rooms: number
+  used_sqft: number | string
+  used_rooms: number | string
+  waybills_count: number | string
+}
+
+interface CapacityPanelState {
+  data: VoyageCapacityDetail | null
+  loading: boolean
+  error: boolean
 }
 
 interface AdminWaybill {
@@ -48,6 +72,7 @@ interface PanelState<T> {
 }
 
 type PerformanceMetric = 'bookings' | 'revenue' | 'cargo'
+type PaymentStatusKey = 'paid' | 'partiallyPaid' | 'unpaid' | 'refunded'
 
 const emptyPanel = <T,>(): PanelState<T> => ({ data: [], loading: true, error: false })
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api'
@@ -56,6 +81,12 @@ const performanceMetrics: { value: PerformanceMetric; label: string }[] = [
   { value: 'bookings', label: 'Bookings' },
   { value: 'revenue', label: 'Revenue' },
 ]
+const paymentStatusMetrics: { key: PaymentStatusKey; field: keyof ExecutiveSummary; label: string }[] = [
+  { key: 'paid', field: 'paid_waybills', label: 'Paid waybills' },
+  { key: 'partiallyPaid', field: 'partially_paid_waybills', label: 'Partially paid waybills' },
+  { key: 'unpaid', field: 'unpaid_waybills', label: 'Unpaid waybills' },
+  { key: 'refunded', field: 'refunded_waybills', label: 'Refunded waybills' },
+]
 
 async function getRows<T>(path: string, token: string | null): Promise<T[]> {
   const response = await axios.get(`${API_BASE_URL}${path}`, {
@@ -63,6 +94,16 @@ async function getRows<T>(path: string, token: string | null): Promise<T[]> {
   })
   if (!Array.isArray(response.data?.data)) throw new Error('Unexpected API response')
   return response.data.data as T[]
+}
+
+async function getRow<T>(path: string, token: string | null): Promise<T> {
+  const response = await axios.get(`${API_BASE_URL}${path}`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+  })
+  if (!response.data?.data || typeof response.data.data !== 'object' || Array.isArray(response.data.data)) {
+    throw new Error('Unexpected API response')
+  }
+  return response.data.data as T
 }
 
 const numberValue = (value: number | string | null | undefined) => {
@@ -156,6 +197,20 @@ export function DashboardPage() {
   const [voyages, setVoyages] = useState(() => emptyPanel<VoyageCapacity>())
   const [activity, setActivity] = useState(() => emptyPanel<AuditActivity>())
   const [performanceMetric, setPerformanceMetric] = useState<PerformanceMetric>('cargo')
+  const [departureFrom, setDepartureFrom] = useState('')
+  const [departureTo, setDepartureTo] = useState('')
+  const [draftDepartureFrom, setDraftDepartureFrom] = useState('')
+  const [draftDepartureTo, setDraftDepartureTo] = useState('')
+  const [expandedVoyageId, setExpandedVoyageId] = useState<number | null>(null)
+  const [capacityPanels, setCapacityPanels] = useState<Record<number, CapacityPanelState>>({})
+  const invalidDateRange = Boolean(draftDepartureFrom && draftDepartureTo && draftDepartureFrom > draftDepartureTo)
+  const summaryPath = useMemo(() => {
+    const query = new URLSearchParams()
+    if (departureFrom) query.set('from', departureFrom)
+    if (departureTo) query.set('to', departureTo)
+    const queryString = query.toString()
+    return `/executive/summary${queryString ? `?${queryString}` : ''}`
+  }, [departureFrom, departureTo])
 
   const loadPanel = useCallback(async <T,>(
     path: string,
@@ -171,7 +226,7 @@ export function DashboardPage() {
   }, [token])
 
   const refreshDashboard = () => {
-    void loadPanel('/executive/summary', setSummary)
+    void loadPanel(summaryPath, setSummary)
     if (isAdmin) {
       void loadPanel('/gate/waybills', setShipments)
       void loadPanel('/master/voyages', setVoyages)
@@ -179,14 +234,73 @@ export function DashboardPage() {
     }
   }
 
+  const loadCapacity = async (voyageId: number) => {
+    setCapacityPanels((current) => ({
+      ...current,
+      [voyageId]: { data: current[voyageId]?.data ?? null, loading: true, error: false },
+    }))
+    try {
+      const data = await getRow<VoyageCapacityDetail>(`/executive/voyages/${voyageId}/capacity`, token)
+      setCapacityPanels((current) => ({
+        ...current,
+        [voyageId]: { data, loading: false, error: false },
+      }))
+    } catch {
+      setCapacityPanels((current) => ({
+        ...current,
+        [voyageId]: { data: null, loading: false, error: true },
+      }))
+    }
+  }
+
+  const toggleCapacity = (voyageId: number) => {
+    if (expandedVoyageId === voyageId) {
+      setExpandedVoyageId(null)
+      return
+    }
+    setExpandedVoyageId(voyageId)
+    const panel = capacityPanels[voyageId]
+    if (!panel?.data && !panel?.loading) void loadCapacity(voyageId)
+  }
+
+  const applyDepartureFilter = () => {
+    if (invalidDateRange) return
+    setDepartureFrom(draftDepartureFrom)
+    setDepartureTo(draftDepartureTo)
+  }
+
+  const clearDepartureFilter = () => {
+    setDraftDepartureFrom('')
+    setDraftDepartureTo('')
+    setDepartureFrom('')
+    setDepartureTo('')
+  }
+
   const exportReport = () => {
-    const header = ['Voyage Number', 'Vessel', 'Bookings', 'Booked Revenue (PHP)', 'Booked Cargo (sqft)', 'Status']
+    const header = [
+      'Voyage Number',
+      'Vessel',
+      'Departure',
+      'Bookings',
+      'Booked Revenue (PHP)',
+      'Booked Cargo (sqft)',
+      'Paid Waybills',
+      'Partially Paid Waybills',
+      'Unpaid Waybills',
+      'Refunded Waybills',
+      'Status',
+    ]
     const rows = summary.data.map((voyage) => [
       voyage.voyage_number,
       voyage.vessel_name,
+      voyage.departure,
       numberValue(voyage.total_bookings),
       numberValue(voyage.total_revenue),
       numberValue(voyage.total_deck_usage),
+      numberValue(voyage.paid_waybills),
+      numberValue(voyage.partially_paid_waybills),
+      numberValue(voyage.unpaid_waybills),
+      numberValue(voyage.refunded_waybills),
       voyage.voyage_status,
     ])
     const csv = [header, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n')
@@ -195,13 +309,13 @@ export function DashboardPage() {
   }
 
   useEffect(() => {
-    void loadPanel('/executive/summary', setSummary)
+    void loadPanel(summaryPath, setSummary)
     if (isAdmin) {
       void loadPanel('/gate/waybills', setShipments)
       void loadPanel('/master/voyages', setVoyages)
       void loadPanel('/admin/audit-logs?table=waybills&limit=5', setActivity)
     }
-  }, [isAdmin, loadPanel])
+  }, [isAdmin, loadPanel, summaryPath])
 
   const summaryBookings = summary.data.reduce((sum, voyage) => sum + numberValue(voyage.total_bookings), 0)
   const shipmentTotal = isAdmin && !shipments.error && !shipments.loading ? shipments.data.length : summaryBookings
@@ -210,6 +324,20 @@ export function DashboardPage() {
   ).length
   const totalRevenue = summary.data.reduce((sum, voyage) => sum + numberValue(voyage.total_revenue), 0)
   const totalCargoSpace = summary.data.reduce((sum, voyage) => sum + numberValue(voyage.total_deck_usage), 0)
+  const paymentStatusTotals = useMemo(() => {
+    const totals: Record<PaymentStatusKey, number> = {
+      paid: 0,
+      partiallyPaid: 0,
+      unpaid: 0,
+      refunded: 0,
+    }
+    for (const voyage of summary.data) {
+      for (const metric of paymentStatusMetrics) {
+        totals[metric.key] += numberValue(voyage[metric.field])
+      }
+    }
+    return totals
+  }, [summary.data])
   const statusDistribution = useMemo(() => getStatusDistribution(shipments.data), [shipments.data])
   const voyageStatusDistribution = useMemo(() => getVoyageStatusDistribution(summary.data), [summary.data])
   const performanceRows = useMemo(() => summary.data
@@ -256,8 +384,58 @@ export function DashboardPage() {
         </div>
       </header>
 
+      {!isAdmin && (
+        <form
+          className="card-base mb-6 flex flex-wrap items-end gap-3 p-4 sm:p-5"
+          aria-label="Filter voyages by departure date"
+          onSubmit={(event) => {
+            event.preventDefault()
+            applyDepartureFilter()
+          }}
+        >
+          <label className="min-w-[180px] flex-1 text-sm font-medium text-textPrimary">
+            Departure from
+            <input
+              className="mt-1 h-[45px] w-full rounded-[var(--radius-control)] border-[1.5px] border-inputBorder bg-page px-3 text-sm text-textPrimary"
+              type="date"
+              value={draftDepartureFrom}
+              max={draftDepartureTo || undefined}
+              onChange={(event) => setDraftDepartureFrom(event.target.value)}
+            />
+          </label>
+          <label className="min-w-[180px] flex-1 text-sm font-medium text-textPrimary">
+            Departure to
+            <input
+              className="mt-1 h-[45px] w-full rounded-[var(--radius-control)] border-[1.5px] border-inputBorder bg-page px-3 text-sm text-textPrimary"
+              type="date"
+              value={draftDepartureTo}
+              min={draftDepartureFrom || undefined}
+              onChange={(event) => setDraftDepartureTo(event.target.value)}
+            />
+          </label>
+          <Button type="submit" variant="primary" size="sm" disabled={invalidDateRange}>
+            Apply departure filter
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={!departureFrom && !departureTo && !draftDepartureFrom && !draftDepartureTo}
+            onClick={clearDepartureFilter}
+          >
+            Clear
+          </Button>
+          <p className="w-full text-xs text-textMuted">
+            Filters by scheduled departure date. Booked revenue is freight billed, not cash collected.
+          </p>
+          {invalidDateRange && (
+            <p className="w-full text-sm text-error" role="alert">Departure start date must be on or before the end date.</p>
+          )}
+        </form>
+      )}
+
       {summary.error && (
-        <ErrorPanel message="Dashboard metrics are temporarily unavailable." onRetry={() => void loadPanel('/executive/summary', setSummary)} />
+        <ErrorPanel message="Dashboard metrics are temporarily unavailable." onRetry={() => void loadPanel(summaryPath, setSummary)} />
       )}
 
       <section className="card-base mb-6 p-5 sm:p-6" aria-labelledby="overview-heading">
@@ -276,6 +454,25 @@ export function DashboardPage() {
           ))}
         </div>
       </section>
+
+      {!isAdmin && (
+        <section className="card-base mb-6 p-5 sm:p-6" aria-labelledby="payment-status-heading">
+          <CardHeader id="payment-status-heading" icon="DollarSign" title="Payment Status by Waybill" className="px-0 pt-0 pb-2" />
+          <p className="mb-4 text-xs text-textMuted">
+            Counts reflect current payment status for the selected departure range; they are not payment amounts.
+          </p>
+          <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {paymentStatusMetrics.map((metric) => (
+              <div key={metric.key} className="rounded-xl bg-page p-4">
+                <dt className="text-sm font-medium text-slate">{metric.label}</dt>
+                <dd className="mt-1 text-xl font-semibold tabular-nums text-heading">
+                  {summary.loading ? '—' : summary.error ? 'Unavailable' : paymentStatusTotals[metric.key].toLocaleString('en-PH')}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      )}
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
         {isAdmin && (
@@ -363,6 +560,7 @@ export function DashboardPage() {
                 <ul className="divide-y divide-gray-100" aria-label={`${performanceMetrics.find((metric) => metric.value === performanceMetric)?.label} by voyage`}>
                   {performanceRows.map(({ voyage, value }) => {
                     const width = maxPerformanceValue > 0 ? (value / maxPerformanceValue) * 100 : 0
+                    const capacityPanel = capacityPanels[voyage.voyage_id]
                     return (
                       <li key={voyage.voyage_number} className="py-3">
                         <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -385,6 +583,56 @@ export function DashboardPage() {
                         >
                           <div className="h-full rounded-full bg-brandYellow transition-[width]" style={{ width: `${width}%` }} />
                         </div>
+                        <div className="mt-3">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            aria-expanded={expandedVoyageId === voyage.voyage_id}
+                            onClick={() => toggleCapacity(voyage.voyage_id)}
+                          >
+                            {expandedVoyageId === voyage.voyage_id ? 'Hide' : 'View'} capacity for {voyage.voyage_number}
+                          </Button>
+                        </div>
+                        {expandedVoyageId === voyage.voyage_id && (
+                          <div className="mt-3 rounded-xl bg-page p-4" aria-label={`Capacity for ${voyage.voyage_number}`}>
+                            {capacityPanel?.loading ? (
+                              <div className="h-20 animate-pulse rounded-lg bg-white" role="status" aria-label="Loading voyage capacity" />
+                            ) : capacityPanel?.error ? (
+                              <ErrorPanel
+                                message="Voyage capacity is temporarily unavailable."
+                                onRetry={() => void loadCapacity(voyage.voyage_id)}
+                              />
+                            ) : capacityPanel?.data ? (
+                              <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
+                                <div>
+                                  <dt className="text-slate">Deck space</dt>
+                                  <dd className="mt-1 font-semibold text-heading">
+                                    {numberValue(capacityPanel.data.used_sqft).toLocaleString('en-PH')} / {numberValue(capacityPanel.data.total_deck_sqft).toLocaleString('en-PH')} sqft used
+                                  </dd>
+                                  <dd className="text-slate">
+                                    {numberValue(capacityPanel.data.remaining_sqft).toLocaleString('en-PH')} sqft remaining
+                                  </dd>
+                                </div>
+                                <div>
+                                  <dt className="text-slate">Cabin rooms</dt>
+                                  <dd className="mt-1 font-semibold text-heading">
+                                    {numberValue(capacityPanel.data.used_rooms).toLocaleString('en-PH')} / {numberValue(capacityPanel.data.total_cabin_rooms).toLocaleString('en-PH')} used
+                                  </dd>
+                                  <dd className="text-slate">
+                                    {numberValue(capacityPanel.data.remaining_rooms).toLocaleString('en-PH')} rooms remaining
+                                  </dd>
+                                </div>
+                                <div>
+                                  <dt className="text-slate">Waybills</dt>
+                                  <dd className="mt-1 font-semibold text-heading">
+                                    {numberValue(capacityPanel.data.waybills_count).toLocaleString('en-PH')}
+                                  </dd>
+                                </div>
+                              </dl>
+                            ) : null}
+                          </div>
+                        )}
                       </li>
                     )
                   })}

@@ -49,3 +49,7 @@ psql -U your_username -d your_database_name -f schema/init.sql
 - Cascading drop commands (`DROP TABLE IF EXISTS ... CASCADE`) ensuring safe script re-execution during development.
 - Strict foreign key constraints with appropriate deletion rules (`RESTRICT`, `CASCADE`, `SET NULL`) to preserve historical accounting and operational integrity.
 - Performance optimization indexes (`CREATE INDEX`) on all foreign key columns and frequently queried relational paths.
+
+### Applying Live Schema Updates
+
+Apply incremental SQL files manually in the Supabase SQL Editor after review. The executive departure-date filter and payment-status counts require `schema/apply_2026-12-09.sql` to append voyage ID, departure date, and payment-status counts to `v_executive_summary`. Do not run this DDL from the application.
