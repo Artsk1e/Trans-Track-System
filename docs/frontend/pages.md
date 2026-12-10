@@ -49,7 +49,7 @@ Route definitions (`App.tsx`):
 
 **File:** `src/pages/dashboard-page.tsx` · **Shell:** `AppShell` (EXEC) · **Audience:** Executive and Admin
 
-- Live branch overview and voyage performance from `GET /api/executive/summary`.
+- Executive Dashboard with live branch overview and voyage performance from `GET /api/executive/summary`; booking totals are labeled as waybill bookings, not total shipments.
 - Executive users can filter metrics by inclusive scheduled-departure dates; the report export follows the active filter.
 - Voyage performance compares bookings, booked freight revenue, and booked cargo by voyage. Per-voyage capacity expands from `GET /api/executive/voyages/:id/capacity`.
 - Payment-status cards show paid, partially paid, unpaid, and refunded waybill counts for the selected range.

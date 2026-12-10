@@ -71,6 +71,9 @@ test.describe('Executive dashboard analytics', () => {
   })
 
   test('compares live voyage bookings, revenue, booked space, and statuses', async ({ page }) => {
+    await expect(page.getByRole('heading', { name: 'Executive Dashboard' })).toBeVisible()
+    await expect(page.getByText('Waybill Bookings')).toBeVisible()
+    await expect(page.getByText('Total Shipments')).toHaveCount(0)
     await expect(page.getByRole('heading', { name: 'Shipping Analytics' })).toBeVisible()
     await expect(page.getByText('700 sqft')).toBeVisible()
     await expect(page.getByText('Voyage status')).toBeVisible()

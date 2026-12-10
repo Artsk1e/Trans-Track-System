@@ -350,7 +350,7 @@ export function DashboardPage() {
   )
 
   const stats = [
-    { icon: 'Truck', label: 'Total Shipments', value: summary.loading ? '—' : summary.error ? 'Unavailable' : shipmentTotal.toLocaleString() },
+    { icon: 'Truck', label: isAdmin ? 'Total Shipments' : 'Waybill Bookings', value: summary.loading ? '—' : summary.error ? 'Unavailable' : shipmentTotal.toLocaleString() },
     { icon: 'DollarSign', label: 'Booked Revenue', value: summary.loading ? '—' : summary.error ? 'Unavailable' : `PHP ${totalRevenue.toLocaleString('en-PH', { maximumFractionDigits: 0 })}` },
     { icon: 'Ship', label: 'Active Voyages', value: summary.loading ? '—' : summary.error ? 'Unavailable' : activeVoyages.toLocaleString() },
     { icon: 'Box', label: 'Cargo Booked', value: summary.loading ? '—' : summary.error ? 'Unavailable' : `${totalCargoSpace.toLocaleString('en-PH', { maximumFractionDigits: 0 })} sqft` },
@@ -361,7 +361,7 @@ export function DashboardPage() {
       <header className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-sm font-semibold text-navy">TRANS-TRACK · ILIGAN BRANCH</p>
-          <h2 className="mt-1 text-h1">Operations Overview</h2>
+          <h2 className="mt-1 text-h1">{isAdmin ? 'Operations Overview' : 'Executive Dashboard'}</h2>
           <p className="mt-2 text-sm text-slate">
             {isAdmin
               ? 'Shipment activity, voyage capacity, and recent changes.'
