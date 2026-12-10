@@ -270,16 +270,16 @@ export function FleetPage() {
             <div className="rounded-lg bg-page p-5 text-sm text-slate">No vessels in the registry yet. Add a vessel to make it available for voyage planning.</div>
           ) : (
             <div className="overflow-x-auto" role="region" aria-label="Vessel registry table" tabIndex={0}>
-              <table className="w-full min-w-[700px] text-left text-sm">
+              <table className="responsive-table w-full text-left text-sm md:min-w-[700px]">
                 <thead><tr className="border-b border-gold-line text-slate"><th scope="col" className="px-3 py-3">Vessel</th><th scope="col" className="px-3 py-3">Type</th><th scope="col" className="px-3 py-3">Deck / rooms</th><th scope="col" className="px-3 py-3">Status</th><th scope="col" className="px-3 py-3">Registry</th><th scope="col" className="px-3 py-3 text-right">Action</th></tr></thead>
                 <tbody>{vessels.map((vessel) => (
                   <tr key={vessel.vessel_id} className="border-b border-gray-100 last:border-0">
-                    <td className="px-3 py-4 font-semibold text-heading">{vessel.vessel_name}</td>
-                    <td className="px-3 py-4 text-textPrimary">{vessel.vessel_type.replaceAll('_', ' ')}</td>
-                    <td className="px-3 py-4 text-textPrimary">{numberValue(vessel.total_deck_sqft).toLocaleString('en-PH')} sqft / {vessel.total_cabin_rooms} rooms</td>
-                    <td className="px-3 py-4 text-textPrimary">{vessel.status}</td>
-                    <td className="px-3 py-4 text-textPrimary">{vessel.is_active ? 'Active' : 'Inactive'}</td>
-                    <td className="px-3 py-4 text-right"><Button type="button" variant="ghost" size="sm" aria-label={`Edit status for vessel ${vessel.vessel_name}`} onClick={() => startEditVessel(vessel)}>Edit status</Button></td>
+                    <td data-label="Vessel" className="px-3 py-4 font-semibold text-heading">{vessel.vessel_name}</td>
+                    <td data-label="Type" className="px-3 py-4 text-textPrimary">{vessel.vessel_type.replaceAll('_', ' ')}</td>
+                    <td data-label="Deck / rooms" className="px-3 py-4 text-textPrimary">{numberValue(vessel.total_deck_sqft).toLocaleString('en-PH')} sqft / {vessel.total_cabin_rooms} rooms</td>
+                    <td data-label="Status" className="px-3 py-4 text-textPrimary">{vessel.status}</td>
+                    <td data-label="Registry" className="px-3 py-4 text-textPrimary">{vessel.is_active ? 'Active' : 'Inactive'}</td>
+                    <td data-label="Action" className="px-3 py-4 text-right"><Button type="button" variant="ghost" size="sm" aria-label={`Edit status for vessel ${vessel.vessel_name}`} onClick={() => startEditVessel(vessel)}>Edit status</Button></td>
                   </tr>
                 ))}</tbody>
               </table>
@@ -298,15 +298,15 @@ export function FleetPage() {
             <div className="rounded-lg bg-page p-5 text-sm text-slate">No ports in the registry yet. Add a port to make it available for route planning.</div>
           ) : (
             <div className="overflow-x-auto" role="region" aria-label="Port registry table" tabIndex={0}>
-              <table className="w-full min-w-[600px] text-left text-sm">
+              <table className="responsive-table w-full text-left text-sm md:min-w-[600px]">
                 <thead><tr className="border-b border-gold-line text-slate"><th scope="col" className="px-3 py-3">Code</th><th scope="col" className="px-3 py-3">Port</th><th scope="col" className="px-3 py-3">City</th><th scope="col" className="px-3 py-3">Province</th><th scope="col" className="px-3 py-3 text-right">Action</th></tr></thead>
                 <tbody>{ports.map((port) => (
                   <tr key={port.port_id} className="border-b border-gray-100 last:border-0">
-                    <td className="px-3 py-4 font-mono font-semibold text-heading">{port.port_code}</td>
-                    <td className="px-3 py-4 font-medium text-textPrimary">{port.port_name}</td>
-                    <td className="px-3 py-4 text-textPrimary">{port.city}</td>
-                    <td className="px-3 py-4 text-textPrimary">{port.province}</td>
-                    <td className="px-3 py-4 text-right"><Button type="button" variant="ghost" size="sm" aria-label={`Edit port ${port.port_code}`} onClick={() => startEditPort(port)}>Edit</Button></td>
+                    <td data-label="Code" className="px-3 py-4 font-mono font-semibold text-heading">{port.port_code}</td>
+                    <td data-label="Port" className="px-3 py-4 font-medium text-textPrimary">{port.port_name}</td>
+                    <td data-label="City" className="px-3 py-4 text-textPrimary">{port.city}</td>
+                    <td data-label="Province" className="px-3 py-4 text-textPrimary">{port.province}</td>
+                    <td data-label="Action" className="px-3 py-4 text-right"><Button type="button" variant="ghost" size="sm" aria-label={`Edit port ${port.port_code}`} onClick={() => startEditPort(port)}>Edit</Button></td>
                   </tr>
                 ))}</tbody>
               </table>

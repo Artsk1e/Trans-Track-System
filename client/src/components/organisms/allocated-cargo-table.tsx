@@ -76,7 +76,7 @@ export const AllocatedCargoTable = forwardRef<HTMLDivElement, AllocatedCargoTabl
         )}
         {...props}
       >
-        <Table>
+        <Table className="responsive-table">
           <TableHeader>
             <TableRow className="border-b-0 hover:bg-transparent">
               {selection && (
@@ -121,7 +121,7 @@ export const AllocatedCargoTable = forwardRef<HTMLDivElement, AllocatedCargoTabl
               allocations.map((allocation, index) => (
                 <TableRow key={`${allocation.waybillNo}-${index}`} className="table-row-hover">
                   {selection && (
-                    <TableCell>
+                    <TableCell data-label="Select">
                       <input
                         type="checkbox"
                         className="h-4 w-4 accent-brandYellow"
@@ -132,7 +132,7 @@ export const AllocatedCargoTable = forwardRef<HTMLDivElement, AllocatedCargoTabl
                       />
                     </TableCell>
                   )}
-                  <TableCell className="font-mono">
+                  <TableCell data-label="Waybill No" className="font-mono">
                     <button
                       type="button"
                       onClick={() => onWaybillClick?.(allocation.waybillNo)}
@@ -141,9 +141,9 @@ export const AllocatedCargoTable = forwardRef<HTMLDivElement, AllocatedCargoTabl
                       {allocation.waybillNo}
                     </button>
                   </TableCell>
-                  <TableCell className="text-center">{allocation.clientName}</TableCell>
-                  <TableCell className="text-center text-textMuted">{allocation.status || '—'}</TableCell>
-                  <TableCell className="text-right font-medium tabular-nums">
+                  <TableCell data-label="Shipper" className="text-center">{allocation.clientName}</TableCell>
+                  <TableCell data-label="Status" className="text-center text-textMuted">{allocation.status || '—'}</TableCell>
+                  <TableCell data-label="Space Used (sq.ft)" className="text-right font-medium tabular-nums">
                     {allocation.spaceUsedSqft.toLocaleString()}
                   </TableCell>
                 </TableRow>

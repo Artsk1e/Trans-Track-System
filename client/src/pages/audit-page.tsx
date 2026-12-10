@@ -111,16 +111,16 @@ export function AuditPage() {
         ) : (
           <>
             <div className="overflow-x-auto" role="region" aria-label="Audit logs table" tabIndex={0}>
-              <table className="w-full min-w-[760px] text-left text-sm">
+              <table className="responsive-table w-full text-left text-sm md:min-w-[760px]">
                 <thead><tr className="border-b border-gold-line text-slate"><th scope="col" className="px-3 py-3">Time</th><th scope="col" className="px-3 py-3">Record</th><th scope="col" className="px-3 py-3">Table</th><th scope="col" className="px-3 py-3">Action</th><th scope="col" className="px-3 py-3">Actor</th><th scope="col" className="px-3 py-3 text-right">Details</th></tr></thead>
                 <tbody>{filteredLogs.map((log) => (
                   <tr key={log.audit_id} className="border-b border-gray-100 last:border-0">
-                    <td className="whitespace-nowrap px-3 py-4 text-xs text-slate">{Number.isNaN(Date.parse(log.changed_at)) ? 'Time unavailable' : new Date(log.changed_at).toLocaleString()}</td>
-                    <td className="px-3 py-4 font-medium text-heading">{log.record_id || '—'}</td>
-                    <td className="px-3 py-4 text-textPrimary">{log.table_name}</td>
-                    <td className="px-3 py-4 text-textPrimary">{log.operation}</td>
-                    <td className="px-3 py-4 text-textPrimary">{log.changed_by || 'Unknown actor'}</td>
-                    <td className="px-3 py-4 text-right">
+                    <td data-label="Time" className="whitespace-nowrap px-3 py-4 text-xs text-slate">{Number.isNaN(Date.parse(log.changed_at)) ? 'Time unavailable' : new Date(log.changed_at).toLocaleString()}</td>
+                    <td data-label="Record" className="px-3 py-4 font-medium text-heading">{log.record_id || '—'}</td>
+                    <td data-label="Table" className="px-3 py-4 text-textPrimary">{log.table_name}</td>
+                    <td data-label="Action" className="px-3 py-4 text-textPrimary">{log.operation}</td>
+                    <td data-label="Actor" className="px-3 py-4 text-textPrimary">{log.changed_by || 'Unknown actor'}</td>
+                    <td data-label="Details" className="px-3 py-4 text-right">
                       <Button type="button" variant="ghost" size="sm" aria-expanded={expandedId === log.audit_id} aria-controls={`audit-detail-${log.audit_id}`} aria-label={`${expandedId === log.audit_id ? 'Hide' : 'View'} details for ${log.record_id || 'audit record'}`} onClick={() => setExpandedId(expandedId === log.audit_id ? null : log.audit_id)}>
                         {expandedId === log.audit_id ? 'Hide details' : 'View details'}
                       </Button>

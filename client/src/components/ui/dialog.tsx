@@ -35,7 +35,7 @@ export const DialogContent = forwardRef<
     <DialogPrimitive.Content
       ref={ref}
       className={cn(
-        'fixed left-1/2 top-1/2 z-50 w-full max-w-lg -translate-x-1/2 -translate-y-1/2',
+        'fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2',
         'card-base p-6 shadow-[0_20px_40px_rgba(0,0,0,0.3)]',
         'focus-visible:outline-none',
         'data-[state=open]:animate-in data-[state=closed]:animate-out',

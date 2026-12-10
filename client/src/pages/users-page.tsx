@@ -142,13 +142,13 @@ export function UsersPage() {
           </div>
         ) : (
           <div className="overflow-x-auto" role="region" aria-label="Staff accounts table" tabIndex={0}>
-            <table className="w-full min-w-[560px] text-left text-sm">
+            <table className="responsive-table w-full text-left text-sm md:min-w-[560px]">
               <thead><tr className="border-b border-gold-line text-slate"><th scope="col" className="px-3 py-3">Username</th><th scope="col" className="px-3 py-3">Name</th><th scope="col" className="px-3 py-3">Role</th></tr></thead>
               <tbody>{visibleUsers.map((staff) => (
                 <tr key={staff.user_id} className="border-b border-gray-100 last:border-0">
-                  <td className="px-3 py-4 font-medium text-heading">{staff.username}</td>
-                  <td className="px-3 py-4 text-textPrimary">{staff.first_name} {staff.last_name}</td>
-                  <td className="px-3 py-4"><span className="inline-flex rounded-full bg-page px-3 py-1 text-xs font-semibold text-heading">{roleNames[staff.role]}</span></td>
+                  <td data-label="Username" className="px-3 py-4 font-medium text-heading">{staff.username}</td>
+                  <td data-label="Name" className="px-3 py-4 text-textPrimary">{staff.first_name} {staff.last_name}</td>
+                  <td data-label="Role" className="px-3 py-4"><span className="inline-flex rounded-full bg-page px-3 py-1 text-xs font-semibold text-heading">{roleNames[staff.role]}</span></td>
                 </tr>
               ))}</tbody>
             </table>

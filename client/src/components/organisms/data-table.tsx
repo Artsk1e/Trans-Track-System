@@ -37,7 +37,7 @@ export function DataTable<T>({
   return (
     <div className={cn('card-base overflow-hidden', className)}>
       <div className="overflow-x-auto">
-        <table className="w-full border-collapse" role="grid">
+        <table className="responsive-table w-full border-collapse" role="grid">
           <thead>
             <tr className="bg-page">
               {columns.map((column) => (
@@ -93,6 +93,7 @@ export function DataTable<T>({
                   {columns.map((column) => (
                     <td
                       key={column.key}
+                      data-label={column.header}
                       className={cn(
                         'table-cell',
                         column.align === 'center' && 'text-center',

@@ -13,8 +13,8 @@ import axios from 'axios'
 import { fetchVoyages, formatDeparture, type VoyageRow } from '@/lib/voyages'
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api'
-// Real vessel photos are not available yet; one placeholder until assets exist.
-const VESSEL_IMAGE = 'https://images.unsplash.com/photo-1544551763-46a013bb70d5?w=1600&h=400&fit=crop'
+// Per-vessel photos are not available yet; reuse the shared ship backdrop.
+const VESSEL_IMAGE = '/assets/icons/boatbg1.png'
 
 interface VesselRow {
   vessel_id: number
