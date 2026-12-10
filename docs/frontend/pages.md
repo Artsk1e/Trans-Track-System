@@ -54,6 +54,7 @@ Route definitions (`App.tsx`):
 - Voyage performance compares bookings, booked freight revenue, and booked cargo by voyage. Per-voyage capacity expands from `GET /api/executive/voyages/:id/capacity`.
 - Payment-status cards show paid, partially paid, unpaid, and refunded waybill counts for the selected range.
 - CSV export includes voyage, vessel, departure, bookings, booked freight, cargo area, payment-status counts, and status.
+- Recent CSV exports can be downloaded again while the dashboard remains open; report history is session-only and is not saved to the server.
 - Booked freight is not cash collected; the current schema has payment status only, without payment amounts or dates.
 - Admins additionally see shipment status, current voyage capacity, and recent audit activity.
 

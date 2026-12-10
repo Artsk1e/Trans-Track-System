@@ -122,5 +122,14 @@ test.describe('Executive dashboard analytics', () => {
     expect(report).toContain('"Voyage Number","Vessel","Departure","Bookings","Booked Revenue (PHP)","Booked Cargo (sqft)","Paid Waybills","Partially Paid Waybills","Unpaid Waybills","Refunded Waybills","Status"')
     expect(report).toContain('"VYG-2026-001","MV Trans Asia 1","2026-01-15T06:00:00.000Z","3","1200","500","1","1","1","0","SCHEDULED"')
     expect(report).toContain('"VYG-2026-002","MV Trans Asia 2","2026-02-15T06:00:00.000Z","2","4000","200","1","0","0","1","DEPARTED"')
+
+    await expect(page.getByRole('heading', { name: 'Recent Reports' })).toBeVisible()
+    await expect(page.getByText('No reports exported in this session.')).toHaveCount(0)
+    await expect(page.getByRole('table').getByRole('row')).toHaveCount(2)
+
+    const historyDownloadPromise = page.waitForEvent('download')
+    await page.getByRole('button', { name: 'Download' }).click()
+    const historyDownload = await historyDownloadPromise
+    expect(historyDownload.suggestedFilename()).toMatch(/^executive-voyage-report-\d{4}-\d{2}-\d{2}-1\.csv$/)
   })
 })

@@ -1,11 +1,11 @@
 import { AppPage } from '@/layouts/app-page'
 import { CardHeader } from '@/components/molecules/card-header'
 import { Icon } from '@/components/ui/icon'
-import { DonutChart, type DonutSegment } from '@/components/organisms/donut-chart'
+import { DonutChart, ReportHistoryTable, type DonutSegment, type ReportHistoryItem } from '@/components/organisms'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/contexts/auth-context'
 import { useNavigate } from 'react-router-dom'
-import { useCallback, useEffect, useMemo, useState, type Dispatch, type SetStateAction } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import axios from 'axios'
 import { downloadTextFile } from '@/lib/waybill-utils'
 
@@ -203,6 +203,10 @@ export function DashboardPage() {
   const [draftDepartureTo, setDraftDepartureTo] = useState('')
   const [expandedVoyageId, setExpandedVoyageId] = useState<number | null>(null)
   const [capacityPanels, setCapacityPanels] = useState<Record<number, CapacityPanelState>>({})
+  const [reportHistory, setReportHistory] = useState<ReportHistoryItem[]>([])
+  const reportHistoryRef = useRef<ReportHistoryItem[]>([])
+  const reportSequence = useRef(0)
+  const reportObjectUrls = useRef(new Set<string>())
   const invalidDateRange = Boolean(draftDepartureFrom && draftDepartureTo && draftDepartureFrom > draftDepartureTo)
   const summaryPath = useMemo(() => {
     const query = new URLSearchParams()
@@ -304,8 +308,27 @@ export function DashboardPage() {
       voyage.voyage_status,
     ])
     const csv = [header, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n')
-    const reportDate = new Date().toISOString().slice(0, 10)
-    downloadTextFile(`executive-voyage-report-${reportDate}.csv`, `\uFEFF${csv}`)
+    const generatedAt = new Date()
+    const reportDate = generatedAt.toISOString().slice(0, 10)
+    const filename = `executive-voyage-report-${reportDate}.csv`
+    const reportContent = `\uFEFF${csv}`
+    downloadTextFile(filename, reportContent)
+
+    const reportUrl = URL.createObjectURL(new Blob([reportContent], { type: 'text/csv;charset=utf-8' }))
+    reportObjectUrls.current.add(reportUrl)
+    reportSequence.current += 1
+    const report: ReportHistoryItem = {
+      reportId: `${reportDate}-${reportSequence.current}`,
+      date: generatedAt.toLocaleString('en-PH'),
+      downloadUrl: reportUrl,
+    }
+    const next = [report, ...reportHistoryRef.current]
+    for (const expiredReport of next.slice(5)) {
+      URL.revokeObjectURL(expiredReport.downloadUrl)
+      reportObjectUrls.current.delete(expiredReport.downloadUrl)
+    }
+    reportHistoryRef.current = next.slice(0, 5)
+    setReportHistory(reportHistoryRef.current)
   }
 
   useEffect(() => {
@@ -316,6 +339,19 @@ export function DashboardPage() {
       void loadPanel('/admin/audit-logs?table=waybills&limit=5', setActivity)
     }
   }, [isAdmin, loadPanel, summaryPath])
+
+  useEffect(() => () => {
+    for (const reportUrl of reportObjectUrls.current) URL.revokeObjectURL(reportUrl)
+    reportObjectUrls.current.clear()
+    reportHistoryRef.current = []
+  }, [])
+
+  const downloadPastReport = (report: ReportHistoryItem) => {
+    const link = document.createElement('a')
+    link.href = report.downloadUrl
+    link.download = `executive-voyage-report-${report.reportId}.csv`
+    link.click()
+  }
 
   const summaryBookings = summary.data.reduce((sum, voyage) => sum + numberValue(voyage.total_bookings), 0)
   const shipmentTotal = isAdmin && !shipments.error && !shipments.loading ? shipments.data.length : summaryBookings
@@ -471,6 +507,20 @@ export function DashboardPage() {
               </div>
             ))}
           </dl>
+        </section>
+      )}
+
+      {!isAdmin && (
+        <section className="card-base mb-6 p-5 sm:p-6" aria-labelledby="report-history-heading">
+          <CardHeader id="report-history-heading" icon="FileText" title="Recent Reports" className="px-0 pt-0 pb-2" />
+          <p className="mb-4 text-xs text-textMuted">
+            Reports are available to download again while this dashboard is open. They are not saved to the server.
+          </p>
+          <ReportHistoryTable
+            reports={reportHistory}
+            emptyMessage="No reports exported in this session."
+            onDownload={downloadPastReport}
+          />
         </section>
       )}
 
