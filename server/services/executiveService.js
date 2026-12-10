@@ -2,10 +2,15 @@ const pool = require('../db');
 
 // Service for Executive Role
 const ExecutiveService = {
-  async getOperationalMetrics() {
-    // Aggregated read-only data from secure executive view
-    const query = 'SELECT * FROM v_executive_summary';
-    const result = await pool.query(query);
+  async getOperationalMetrics({ from = null, to = null } = {}) {
+    const query = `
+      SELECT *
+      FROM v_executive_summary
+      WHERE ($1::DATE IS NULL OR departure >= $1::DATE)
+        AND ($2::DATE IS NULL OR departure < ($2::DATE + INTERVAL '1 day'))
+      ORDER BY departure DESC
+    `;
+    const result = await pool.query(query, [from, to]);
     return result.rows;
   },
 

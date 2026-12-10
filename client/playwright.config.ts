@@ -100,7 +100,7 @@ export default defineConfig({
 
   /* Web server configuration for local development */
   webServer: {
-    command: 'npm run preview',
+    command: 'npm run preview -- --port 5173',
     port: 5173,
     timeout: 120000,
     reuseExistingServer: !process.env.CI,

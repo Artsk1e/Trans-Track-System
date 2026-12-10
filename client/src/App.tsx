@@ -38,8 +38,8 @@ function App() {
         <Route path="/audit" element={<AuditPage />} />
       </Route>
 
-      {/* Root route shows login page */}
-      <Route path="/" element={<LoginPage />} />
+      {/* Public client landing page */}
+      <Route path="/" element={<Navigate to="/track" replace />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   )

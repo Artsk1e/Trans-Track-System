@@ -47,15 +47,16 @@ Route definitions (`App.tsx`):
 
 ## 3. DashboardPage — `/dashboard`
 
-**File:** `src/pages/dashboard-page.tsx` · **Shell:** `AppShell` (EXEC) · **Audience:** Executive
+**File:** `src/pages/dashboard-page.tsx` · **Shell:** `AppShell` (EXEC) · **Audience:** Executive and Admin
 
-- `h1` "Dashboard"
-- 4 `StatCard`s in responsive grid (1/2/4 cols): Total Shipments (248), On Time % (92.7%), Total Cargo (12,800 tons), Delayed % (7.3%)
-- Bottom 12-col grid:
-  - Left (5 cols, `card-base`): `CardHeader` + `DonutChart` (onTime 230 / delayed 18 / total 248, size 200)
-  - Right (7 cols, `card-base`): `CardHeader` with ghost "View all" + `ReportHistoryTable` (3 mock reports with `onDownload`)
-
-**Phase 2 wiring:** stats/donut/reports from API; `onDownload` → real file download.
+- Executive Dashboard with live branch overview and voyage performance from `GET /api/executive/summary`; booking totals are labeled as waybill bookings, not total shipments.
+- Executive users can filter metrics by inclusive scheduled-departure dates; the report export follows the active filter.
+- Voyage performance compares bookings, booked freight revenue, and booked cargo by voyage. Per-voyage capacity expands from `GET /api/executive/voyages/:id/capacity`.
+- Payment-status cards show paid, partially paid, unpaid, and refunded waybill counts for the selected range.
+- CSV export includes voyage, vessel, departure, bookings, booked freight, cargo area, payment-status counts, and status.
+- Recent CSV exports can be downloaded again while the dashboard remains open; report history is session-only and is not saved to the server.
+- Booked freight is not cash collected; the current schema has payment status only, without payment amounts or dates.
+- Admins additionally see shipment status, current voyage capacity, and recent audit activity.
 
 ## 4. DeckAllocationPage — `/deck-allocation`
 

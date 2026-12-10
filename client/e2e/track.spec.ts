@@ -11,6 +11,13 @@ test.describe('Track Page - /track (Public)', () => {
     await page.goto('/track')
   })
 
+  test('website root opens the public client tracking page', async ({ page }) => {
+    await page.goto('/')
+
+    await expect(page).toHaveURL(/\/track$/)
+    await expect(page.getByRole('textbox', { name: 'Public tracking code' })).toBeVisible()
+  })
+
   test('should load track page with hero section', async ({ page }) => {
     await expect(page.locator('text=Track')).toBeVisible()
     await expect(page.locator('text=Ship')).toBeVisible()
