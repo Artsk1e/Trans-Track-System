@@ -110,6 +110,37 @@ test.describe('Executive dashboard analytics', () => {
     await expect(page.getByText('23', { exact: true })).toBeVisible()
   })
 
+  test('shows an explicit empty state when no voyage metrics are returned', async ({ page }) => {
+    await page.unroute('**/executive/summary**')
+    await page.route('**/executive/summary**', (route) => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ success: true, data: [] }),
+    }))
+    await page.reload()
+
+    await expect(page.getByText('No voyage metrics are available yet.')).toBeVisible()
+    await expect(page.getByText('No reports exported in this session.')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Export voyage report' })).toBeDisabled()
+  })
+
+  test('recovers from a summary API error using Retry', async ({ page }) => {
+    let shouldFail = true
+    await page.unroute('**/executive/summary**')
+    await page.route('**/executive/summary**', (route) => route.fulfill(
+      shouldFail
+        ? { status: 500, contentType: 'application/json', body: JSON.stringify({ success: false }) }
+        : { status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: summary }) }
+    ))
+    await page.reload()
+
+    await expect(page.getByText('Dashboard metrics are temporarily unavailable.')).toBeVisible()
+    shouldFail = false
+    await page.getByRole('button', { name: 'Retry' }).click()
+    await expect(page.getByRole('heading', { name: 'Shipping Analytics' })).toBeVisible()
+    await expect(page.getByText('Dashboard metrics are temporarily unavailable.')).toHaveCount(0)
+  })
+
   test('exports the voyage analytics as a CSV report', async ({ page }, testInfo) => {
     const downloadPromise = page.waitForEvent('download')
     await page.getByRole('button', { name: 'Export voyage report' }).click()
