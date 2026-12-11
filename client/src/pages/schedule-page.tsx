@@ -48,7 +48,7 @@ export function SchedulePage() {
   }, [token, reloadKey])
 
   return (
-    <AuthShell backHref="/login">
+    <AuthShell backHref="/login" backLabel="Staff sign in">
       <div className="w-full max-w-[719px] space-y-5">
         <PublicNav
           activeTab="schedule"

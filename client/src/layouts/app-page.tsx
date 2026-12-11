@@ -36,7 +36,7 @@ export function AppPage({ children }: { children: ReactNode }) {
       <AppShell
         role={role}
         activeRoute={pathname}
-        userName={fullName}
+        userName={user.username}
         onNavigate={(route) => navigate(route)}
         onLogout={handleLogout}
         onNotificationClick={() => setNoticesOpen(true)}

@@ -31,7 +31,7 @@ test.describe('API wiring smoke', () => {
     await page.goto('/deck-allocation')
     await expect(page.getByText('DECK OVERVIEW')).toBeVisible({ timeout: 15000 })
     await expect(page.getByRole('img', { name: 'Deck overview of DEMO RORO Vessel 1' })).toBeVisible()
-    await expect(page.getByRole('cell', { name: 'WB-DEMO-000001' })).toBeVisible()
+    await expect(page.getByRole('cell', { name: 'WB-DEMO-000001', exact: true })).toBeVisible()
     await expect(page.getByRole('cell', { name: 'Demo Logistics Corp' })).toBeVisible()
   })
 })

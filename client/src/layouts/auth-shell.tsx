@@ -7,10 +7,12 @@ export interface AuthShellProps {
   children: ReactNode
   photoUrl?: string
   backHref?: string
+  /** Custom back-link label; also switches it to the quiet text style. */
+  backLabel?: string
   className?: string
 }
 
-export function AuthShell({ children, backHref, className }: AuthShellProps) {
+export function AuthShell({ children, backHref, backLabel, className }: AuthShellProps) {
   return (
     <div className={cn('relative min-h-screen overflow-hidden bg-navy-dark', className)}>
       {/* Full-bleed ship photograph — the wide landscape shot is the backdrop. */}
@@ -37,7 +39,7 @@ export function AuthShell({ children, backHref, className }: AuthShellProps) {
       />
 
       {/* Back link */}
-      {backHref && <BackLink href={backHref} />}
+      {backHref && <BackLink href={backHref} label={backLabel} />}
 
       {/* Logo — top-left over the photo */}
       <div className="absolute left-5 top-5 z-20 sm:left-6 sm:top-6">
