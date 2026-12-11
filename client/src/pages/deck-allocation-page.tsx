@@ -54,6 +54,7 @@ export function DeckAllocationPage() {
   const [allocations, setAllocations] = useState<AllocatedCargo[]>([])
   const [loading, setLoading] = useState(true)
   const [allocLoading, setAllocLoading] = useState(false)
+  const [allocError, setAllocError] = useState('')
   const [error, setError] = useState('')
   const [selectedWaybills, setSelectedWaybills] = useState<string[]>([])
   const [actionLoading, setActionLoading] = useState(false)
@@ -108,9 +109,12 @@ export function DeckAllocationPage() {
       setSelectedWaybills([])
       if (!selectedVoyage || !token) {
         setAllocations([])
+        setAllocError('')
+        setAllocLoading(false)
         return
       }
       setAllocLoading(true)
+      setAllocError('')
       try {
         const response = await axios.get<{ data: VoyageWaybill[] }>(
           `${API_BASE_URL}/operations/voyages/${selectedVoyage.voyage_id}/waybills`,
@@ -122,8 +126,11 @@ export function DeckAllocationPage() {
           spaceUsedSqft: Number(waybill.cargo_sqft) || 0,
           status: waybill.status,
         })))
-      } catch {
-        if (!controller.signal.aborted) setAllocations([])
+      } catch (err) {
+        if (!controller.signal.aborted) {
+          setAllocations([])
+          setAllocError(getApiErrorMessage(err))
+        }
       } finally {
         if (!controller.signal.aborted) setAllocLoading(false)
       }
@@ -255,9 +262,9 @@ export function DeckAllocationPage() {
               <CardHeader
                 icon="Truck"
                 title="ALLOCATED CARGO"
-                className="px-0 py-2"
+                className="flex-col items-start gap-3 px-0 py-2 sm:flex-row sm:items-center sm:justify-between"
                 action={
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <Button
                       type="button"
                       size="sm"
@@ -284,22 +291,37 @@ export function DeckAllocationPage() {
                   {actionNotice}
                 </p>
               )}
-              <AllocatedCargoTable
-                allocations={allocations}
-                loading={allocLoading}
-                emptyMessage={selectedVoyage ? 'No cargo allocated to this voyage yet.' : 'Select a vessel with an upcoming voyage.'}
-                onWaybillClick={(waybillNo) => navigate(`/waybills?search=${encodeURIComponent(waybillNo)}`)}
-                selection={{
-                  selected: selectedWaybills,
-                  onToggle: (waybillNo) =>
-                    setSelectedWaybills((current) =>
-                      current.includes(waybillNo)
-                        ? current.filter((id) => id !== waybillNo)
-                        : [...current, waybillNo]
-                    ),
-                  isSelectable: (allocation) => isLoadable(allocation.status),
-                }}
-              />
+              {allocError ? (
+                <div className="rounded-xl border border-error/30 bg-error/5 p-5" role="alert">
+                  <p className="text-sm text-textPrimary">Could not load cargo allocations: {allocError}</p>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    className="mt-3"
+                    onClick={() => setAllocRefreshKey((key) => key + 1)}
+                  >
+                    Retry
+                  </Button>
+                </div>
+              ) : (
+                <AllocatedCargoTable
+                  allocations={allocations}
+                  loading={allocLoading}
+                  emptyMessage={selectedVoyage ? 'No cargo allocated to this voyage yet.' : 'Select a vessel with an upcoming voyage.'}
+                  onWaybillClick={(waybillNo) => navigate(`/waybills?search=${encodeURIComponent(waybillNo)}`)}
+                  selection={{
+                    selected: selectedWaybills,
+                    onToggle: (waybillNo) =>
+                      setSelectedWaybills((current) =>
+                        current.includes(waybillNo)
+                          ? current.filter((id) => id !== waybillNo)
+                          : [...current, waybillNo]
+                      ),
+                    isSelectable: (allocation) => isLoadable(allocation.status),
+                  }}
+                />
+              )}
             </div>
           </>
         )}

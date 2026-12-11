@@ -74,3 +74,125 @@ test.describe('Deck Allocation Page - /deck-allocation', () => {
     expect(alt?.length).toBeGreaterThan(0)
   })
 })
+
+test.describe('Deck allocation responsive summary', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem('auth_token', 'test-gate-clerk-token')
+      localStorage.setItem('auth_user', JSON.stringify({
+        user_id: 1,
+        username: 'admin',
+        first_name: 'Test',
+        last_name: 'Admin',
+        role: 'ADMIN',
+      }))
+    })
+    await page.route('**/api/master/vessels', (route) =>
+      route.fulfill({
+        json: {
+          data: [
+            { vessel_id: 1, vessel_name: 'Trans-Asia 19', total_deck_sqft: 50000, total_cabin_rooms: 40, is_active: true },
+            { vessel_id: 3, vessel_name: 'Trans-Asia 21', total_deck_sqft: 45000, total_cabin_rooms: 30, is_active: true },
+          ],
+        },
+      })
+    )
+    await page.route('**/api/master/voyages', (route) =>
+      route.fulfill({
+        json: {
+          data: [
+            {
+              voyage_id: 101,
+              voyage_number: 'V-101',
+              vessel_name: 'Trans-Asia 19',
+              origin_port: 'Iligan',
+              destination_port: 'Cebu',
+              departure: '2026-12-15T10:00:00Z',
+              estimated_arrival: '2026-12-16T10:00:00Z',
+              voyage_status: 'SCHEDULED',
+              remaining_sqft: 31000,
+              remaining_rooms: 30,
+            },
+            {
+              voyage_id: 103,
+              voyage_number: 'V-103',
+              vessel_name: 'Trans-Asia 21',
+              origin_port: 'Iligan',
+              destination_port: 'Cebu',
+              departure: '2026-12-17T10:00:00Z',
+              estimated_arrival: '2026-12-18T10:00:00Z',
+              voyage_status: 'SCHEDULED',
+              remaining_sqft: 5000,
+              remaining_rooms: 20,
+            },
+          ],
+        },
+      })
+    )
+    await page.route('**/api/operations/voyages/*/waybills', (route) =>
+      route.fulfill({
+        json: {
+          data: [
+            {
+              waybill_number: 'WB-2026-001',
+              client_name: 'Sample Shipper',
+              cargo_sqft: 1200,
+              status: 'Pending',
+            },
+          ],
+        },
+      })
+    )
+    await page.goto('/deck-allocation')
+  })
+
+  test('updates the live capacity summary when selecting another vessel', async ({ page }) => {
+    await expect(page.getByRole('heading', { name: 'Deck Allocation', level: 1 })).toBeVisible()
+    await expect(page.getByText('19,000 sq.ft used')).toBeVisible()
+    await expect(page.getByText('38% Used')).toBeVisible()
+    const totalSpaceValue = page.getByText('50,000 sq.ft', { exact: true })
+    const valueFits = await totalSpaceValue.evaluate((element) => element.scrollWidth <= element.clientWidth)
+    expect(valueFits).toBe(true)
+
+    await page.getByLabel('Select Vessel').selectOption('3')
+
+    await expect(page.getByRole('heading', { name: 'Trans-Asia 21' })).toBeVisible()
+    await expect(page.getByText('40,000 sq.ft used')).toBeVisible()
+    await expect(page.getByText('89% Used')).toBeVisible()
+  })
+
+  test('fits the capacity and cargo layouts on a mobile viewport', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect(page.getByText('ALLOCATED CARGO')).toBeVisible()
+    const pageWidth = await page.evaluate(() => document.documentElement.scrollWidth)
+    expect(pageWidth).toBeLessThanOrEqual(390)
+  })
+
+  test('shows an allocation error and retries the failed request', async ({ page }) => {
+    let attempts = 0
+    await page.route('**/api/operations/voyages/103/waybills', (route) => {
+      attempts += 1
+      if (attempts === 1) {
+        return route.fulfill({ status: 503, json: { success: false, error: 'Temporary outage' } })
+      }
+      return route.fulfill({
+        json: {
+          data: [
+            {
+              waybill_number: 'WB-2026-001',
+              client_name: 'Sample Shipper',
+              cargo_sqft: 1200,
+              status: 'Pending',
+            },
+          ],
+        },
+      })
+    })
+
+    await page.getByLabel('Select Vessel').selectOption('3')
+    await expect(page.getByRole('alert')).toContainText('Temporary outage')
+    await page.getByRole('button', { name: 'Retry' }).click()
+    await expect(page.getByRole('button', { name: 'WB-2026-001' })).toBeVisible()
+    expect(attempts).toBe(2)
+  })
+})
