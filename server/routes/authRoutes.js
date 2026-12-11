@@ -68,12 +68,12 @@ router.post(
   '/login',
   async (req, res, next) => {
     try {
-      // Support username or email param
-      const identifier = req.body.username || req.body.email;
+      // Support username param (clients authenticate via waybill tracking codes, not login)
+      const identifier = req.body.username;
       const { password } = req.body;
 
       if (!identifier || !password) {
-        return res.status(400).json({ success: false, error: 'Username/Email and password are required.' });
+        return res.status(400).json({ success: false, error: 'Username and password are required.' });
       }
 
       // Find user by username

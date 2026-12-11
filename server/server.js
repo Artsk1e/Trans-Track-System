@@ -54,8 +54,6 @@ app.use('/api/admin', adminRoutes);
 app.use('/api/public', publicRoutes);
 app.use('/api/waybills', waybillRoutes);
 app.use('/api/master', masterRoutes);
-// Legacy alias for existing frontend calls
-app.use('/api/operations', gateRoutes);
 
 
 // Centralized Error Handling Middleware
