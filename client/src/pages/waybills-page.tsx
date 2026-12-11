@@ -35,9 +35,11 @@ const statusOptions = [
 ]
 
 const NEXT_STATUS: Record<string, { code: string; label: string }> = {
+  'Booked': { code: 'EN_ROUTE', label: 'En Route' },
+  'En Route': { code: 'GATE_CHECKED_IN', label: 'Gate Checked In' },
   'Gate Checked In': { code: 'STAGED', label: 'Staged' },
-  Staged: { code: 'LOADED', label: 'Loaded' },
-  Loaded: { code: 'IN_TRANSIT', label: 'In Transit' },
+  'Staged': { code: 'LOADED', label: 'Loaded' },
+  'Loaded': { code: 'IN_TRANSIT', label: 'In Transit' },
   'In Transit': { code: 'DELIVERED', label: 'Delivered' },
 }
 
@@ -52,6 +54,7 @@ const emptyForm = {
   shipperId: '',
   consigneeId: '',
   cargoType: 'ROLLING_CARGO',
+  paymentMode: 'COLLECT',
   space: '',
 }
 
@@ -82,6 +85,12 @@ interface GateWaybill {
   shipper_id: number | string
   consignee_id: number | string
   current_status: string
+  payment_status: string
+  payment_status_code: string
+  payment_mode: string
+  cargo_type: string
+  cargo_sqft: number | string
+  freight_charge: number | string
   vehicle_plate: string | null
   gate_checkin_time: string | null
 }
@@ -100,6 +109,15 @@ const gateWaybillColumns: DataTableColumn<GateWaybill>[] = [
     render: (row) => (
       <StatusBadge variant={gateStatusVariant(row.current_status)}>
         {row.current_status}
+      </StatusBadge>
+    ),
+  },
+  {
+    key: 'payment_status',
+    header: 'Payment',
+    render: (row) => (
+      <StatusBadge variant={row.payment_status_code === 'PAID' ? 'success' : row.payment_status_code === 'PARTIAL' ? 'warning' : 'default'}>
+        {row.payment_status}
       </StatusBadge>
     ),
   },
@@ -153,6 +171,8 @@ export function WaybillsPage() {
   const [checkInError, setCheckInError] = useState('')
   const [statusUpdating, setStatusUpdating] = useState(false)
   const [statusError, setStatusError] = useState('')
+  const [paymentUpdating, setPaymentUpdating] = useState(false)
+  const [paymentError, setPaymentError] = useState('')
   const [cancelling, setCancelling] = useState(false)
   const [form, setForm] = useState(emptyForm)
   const [errors, setErrors] = useState<Partial<Record<FormField, string>>>({})
@@ -377,6 +397,7 @@ export function WaybillsPage() {
         shipper_id: Number(form.shipperId),
         consignee_id: Number(form.consigneeId),
         cargo_type: form.cargoType,
+        payment_mode: form.paymentMode,
         cargo_sqft: Number(form.space),
       }, {
         headers: { Authorization: `Bearer ${token}` },
@@ -470,6 +491,35 @@ export function WaybillsPage() {
       setCheckInError(getApiErrorMessage(error))
     } finally {
       setCheckingIn(false)
+    }
+  }
+
+  const handleUpdatePayment = async (newPaymentStatus: string) => {
+    if (!selected) return
+    if (!token) {
+      setPaymentError('Your session is missing. Please sign in again.')
+      return
+    }
+
+    setPaymentUpdating(true)
+    setPaymentError('')
+    try {
+      const response = await axios.patch<{ success: boolean }>(
+        `${API_BASE_URL}/gate/waybills/${encodeURIComponent(selected.waybill_id)}/payment`,
+        { payment_status: newPaymentStatus },
+        { headers: { Authorization: `Bearer ${token}` } }
+      )
+      if (!response.data?.success) {
+        throw new Error('The server did not confirm the payment update.')
+      }
+
+      setNotice(`${selected.waybill_id} payment updated to ${newPaymentStatus}.`)
+      setSelected((current) => (current ? { ...current, payment_status_code: newPaymentStatus } : current))
+      setReloadKey((key) => key + 1)
+    } catch (error) {
+      setPaymentError(getApiErrorMessage(error))
+    } finally {
+      setPaymentUpdating(false)
     }
   }
 
@@ -721,6 +771,18 @@ export function WaybillsPage() {
                   onChange={(e) => updateForm('cargoType', e.target.value)}
                   required
                 />
+                <Select
+                  label="Payment Mode"
+                  id="payment-mode"
+                  options={[
+                    { value: 'PREPAID', label: 'Prepaid' },
+                    { value: 'COLLECT', label: 'Collect' },
+                    { value: 'ACCOUNT', label: 'Account' },
+                  ]}
+                  value={form.paymentMode || 'COLLECT'}
+                  onChange={(e) => updateForm('paymentMode', e.target.value)}
+                  required
+                />
                 <TextInput
                   label="Space Used (sq.ft)"
                   id="space-used"
@@ -784,7 +846,34 @@ export function WaybillsPage() {
                 <dd className="font-medium text-heading">{selected.vehicle_plate || '—'}</dd>
                 <dt className="text-textMuted">Gate Check-in</dt>
                 <dd className="font-medium text-heading">{formatDateTime(selected.gate_checkin_time)}</dd>
+                <dt className="text-textMuted">Payment</dt>
+                <dd>
+                  <div className="flex flex-col gap-2">
+                    <StatusBadge variant={selected.payment_status_code === 'PAID' ? 'success' : selected.payment_status_code === 'PARTIAL' ? 'warning' : 'default'}>
+                      {selected.payment_status}
+                    </StatusBadge>
+                    <div className="flex gap-2">
+                      {selected.payment_status_code !== 'PAID' && (
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => void handleUpdatePayment(selected.payment_status_code === 'UNPAID' ? 'PARTIAL' : 'PAID')}
+                          loading={paymentUpdating}
+                          disabled={paymentUpdating}
+                        >
+                          Mark as {selected.payment_status_code === 'UNPAID' ? 'Partial' : 'Paid'}
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                </dd>
               </dl>
+              {paymentError && (
+                <p className="mt-4 rounded-lg border border-error/30 bg-error/5 p-3 text-sm text-error" role="alert">
+                  {paymentError}
+                </p>
+              )}
               {statusError && (
                 <p className="mt-4 rounded-lg border border-error/30 bg-error/5 p-3 text-sm text-error" role="alert">
                   {statusError}
