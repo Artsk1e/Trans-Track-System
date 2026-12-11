@@ -76,4 +76,28 @@ router.patch(
   }
 );
 
+// @route   PATCH /api/gate/waybills/:id/payment
+// @desc    Update waybill payment status
+// @access  GATE_CLERK, ADMIN
+router.patch(
+  '/waybills/:id/payment',
+  authenticateToken,
+  authorizeRoles('GATE_CLERK', 'ADMIN'),
+  async (req, res, next) => {
+    try {
+      const { payment_status } = req.body;
+      if (!payment_status) {
+        return res.status(400).json({ success: false, error: 'payment_status is required.' });
+      }
+      const updated = await GateClerkService.updatePaymentStatus(req.params.id, payment_status);
+      res.json({ success: true, message: 'Payment status updated', data: updated });
+    } catch (err) {
+      if (err.statusCode) {
+        return res.status(err.statusCode).json({ success: false, error: err.message });
+      }
+      next(err);
+    }
+  }
+);
+
 module.exports = router;

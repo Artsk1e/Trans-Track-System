@@ -44,6 +44,7 @@ class AutoDeductionEngine {
       // 1. Insert the waybill (Waybill.create accepts the transaction client)
       const newWaybill = await Waybill.create(client, {
         ...waybillData,
+        payment_mode: waybillData.payment_mode || 'COLLECT',
         freight_charge: freightCharge,
         current_status_id: bookedStatus.rows[0].status_id,
         payment_status_id: paymentStatus.rows[0].payment_id

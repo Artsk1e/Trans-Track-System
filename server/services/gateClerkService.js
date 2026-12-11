@@ -90,6 +90,19 @@ const GateClerkService = {
       statusRes.rows[0].status_id, userId, null, `Status updated to ${statusCode}`
     );
     return { waybill_id: waybillId, status: statusCode };
+  },
+
+  async updatePaymentStatus(waybillId, paymentStatusCode) {
+    const psRes = await pool.query('SELECT payment_id FROM payment_statuses WHERE payment_code = $1', [paymentStatusCode]);
+    if (psRes.rows.length === 0) {
+      throw Object.assign(new Error('Invalid payment status code'), { statusCode: 400 });
+    }
+    const paymentId = psRes.rows[0].payment_id;
+    const res = await pool.query('UPDATE waybills SET payment_status_id = $1 WHERE waybill_id = $2 RETURNING *', [paymentId, waybillId]);
+    if (res.rowCount === 0) {
+      throw Object.assign(new Error('Waybill not found'), { statusCode: 404 });
+    }
+    return res.rows[0];
   }
 };
 

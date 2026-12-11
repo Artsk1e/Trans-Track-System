@@ -37,7 +37,7 @@ router.post(
       const result = await engine.bookWaybill({
         voyage_id, shipper_id, consignee_id, cargo_description,
         quantity, total_weight_kg, cargo_type, cargo_sqft, booked_rooms: booked_rooms || 0,
-        freight_charge, vehicle_plate, payment_mode, official_receipt_no,
+        freight_charge, vehicle_plate, payment_mode: payment_mode || 'COLLECT', official_receipt_no,
         payment_status_code, location_name, created_by_user: req.user.user_id
       });
 
