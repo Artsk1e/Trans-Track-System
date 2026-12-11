@@ -122,7 +122,7 @@ test.describe('Deck allocation responsive summary', () => {
               departure: '2026-12-17T10:00:00Z',
               estimated_arrival: '2026-12-18T10:00:00Z',
               voyage_status: 'SCHEDULED',
-              remaining_sqft: 5000,
+              remaining_sqft: 4000,
               remaining_rooms: 20,
             },
           ],
@@ -148,17 +148,20 @@ test.describe('Deck allocation responsive summary', () => {
 
   test('updates the live capacity summary when selecting another vessel', async ({ page }) => {
     await expect(page.getByRole('heading', { name: 'Deck Allocation', level: 1 })).toBeVisible()
+    await expect(page.getByText('31,000 sq.ft', { exact: true })).toBeVisible()
     await expect(page.getByText('19,000 sq.ft used')).toBeVisible()
     await expect(page.getByText('38% Used')).toBeVisible()
-    const totalSpaceValue = page.getByText('50,000 sq.ft', { exact: true })
-    const valueFits = await totalSpaceValue.evaluate((element) => element.scrollWidth <= element.clientWidth)
+    const remainingSpaceValue = page.getByText('31,000 sq.ft', { exact: true })
+    const valueFits = await remainingSpaceValue.evaluate((element) => element.scrollWidth <= element.clientWidth)
     expect(valueFits).toBe(true)
 
     await page.getByLabel('Select Vessel').selectOption('3')
 
     await expect(page.getByRole('heading', { name: 'Trans-Asia 21' })).toBeVisible()
-    await expect(page.getByText('40,000 sq.ft used')).toBeVisible()
-    await expect(page.getByText('89% Used')).toBeVisible()
+    await expect(page.getByText('4,000 sq.ft', { exact: true })).toBeVisible()
+    await expect(page.getByText('41,000 / 45,000 sq.ft used')).toBeVisible()
+    await expect(page.getByText('91% Used')).toBeVisible()
+    await expect(page.getByText('Capacity Critical')).toBeVisible()
   })
 
   test('fits the capacity and cargo layouts on a mobile viewport', async ({ page }) => {
@@ -194,5 +197,46 @@ test.describe('Deck allocation responsive summary', () => {
     await page.getByRole('button', { name: 'Retry' }).click()
     await expect(page.getByRole('button', { name: 'WB-2026-001' })).toBeVisible()
     expect(attempts).toBe(2)
+  })
+
+  test('advances voyage status and locks cargo loading after departure', async ({ page }) => {
+    const transitions: string[] = []
+    await page.route('**/api/master/voyages/101', (route) => {
+      const { voyage_status: voyageStatus } = route.request().postDataJSON() as { voyage_status: string }
+      transitions.push(voyageStatus)
+      return route.fulfill({
+        json: {
+          success: true,
+          data: { voyage_id: 101, voyage_status: voyageStatus },
+        },
+      })
+    })
+
+    await page.getByRole('button', { name: 'Start boarding' }).click()
+    await expect(page.getByText('Boarding', { exact: true }).first()).toBeVisible()
+    await page.getByRole('button', { name: 'Mark departed' }).click()
+    await expect(page.getByText(/This voyage is in transit/)).toBeVisible()
+    await expect(page.getByRole('checkbox', { name: 'Select waybill WB-2026-001' })).toBeDisabled()
+
+    await page.getByRole('button', { name: 'Mark arrived' }).click()
+    await expect(page.getByText('Arrived', { exact: true }).first()).toBeVisible()
+    await expect(page.getByText(/This voyage has arrived/)).toBeVisible()
+    expect(transitions).toEqual(['BOARDING', 'DEPARTED', 'ARRIVED'])
+  })
+
+  test('loads selected waybills in one request', async ({ page }) => {
+    let submittedWaybillIds: string[] = []
+    await page.route('**/api/operations/voyages/101/load', (route) => {
+      const body = route.request().postDataJSON() as { waybill_ids: string[] }
+      submittedWaybillIds = body.waybill_ids
+      return route.fulfill({
+        json: { success: true, data: { loaded_count: submittedWaybillIds.length } },
+      })
+    })
+
+    await page.getByRole('checkbox', { name: 'Select waybill WB-2026-001' }).check()
+    await page.getByRole('button', { name: 'Load selected (1)' }).click()
+    await expect(page.getByRole('status')).toContainText('1 waybill marked as loaded.')
+    expect(submittedWaybillIds).toEqual(['WB-2026-001'])
   })
 })

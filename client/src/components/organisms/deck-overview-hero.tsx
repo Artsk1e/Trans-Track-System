@@ -6,14 +6,16 @@ import { Icon } from '@/components/ui/icon'
 export interface DeckOverviewHeroProps {
   vesselName: string
   imageUrl: string
-  status: 'on-schedule' | 'delayed' | 'in-transit'
+  status: 'on-schedule' | 'boarding' | 'delayed' | 'in-transit' | 'arrived'
   className?: string
 }
 
 const statusConfig = {
   'on-schedule': { variant: 'success' as const, label: 'On Schedule' },
+  'boarding': { variant: 'warning' as const, label: 'Boarding' },
   'delayed': { variant: 'warning' as const, label: 'Delayed' },
   'in-transit': { variant: 'info' as const, label: 'In Transit' },
+  'arrived': { variant: 'success' as const, label: 'Arrived' },
 }
 
 export const DeckOverviewHero = forwardRef<HTMLDivElement, DeckOverviewHeroProps>(
