@@ -39,5 +39,5 @@ Schema changes are applied **manually** (psql / Supabase SQL editor) by editing 
 
 | Environment | Where | Notes |
 | :--- | :--- | :--- |
-| **Production-ish** | Supabase project `db.uuvkomzzcwfyrtqqkhwh.supabase.co` | PostgreSQL 17; backend connects with SSL |
+| **Production-ish** | Supabase project (`db.<project-ref>.supabase.co`) | PostgreSQL 17; backend connects with SSL |
 | **Fallback / local dev** | localhost PostgreSQL 16, database `Trans_Track` | Full copy of the same data |
