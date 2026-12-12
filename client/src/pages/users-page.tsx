@@ -3,7 +3,7 @@ import { CardHeader } from '@/components/molecules/card-header'
 import { Button } from '@/components/ui/button'
 import { Select } from '@/components/ui/select'
 import { TextInput } from '@/components/ui/text-input'
-import { useAuth } from '@/contexts/auth-context'
+import { getFrontendRole, useAuth } from '@/contexts/auth-context'
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import axios from 'axios'
 
@@ -54,7 +54,7 @@ export function UsersPage() {
   }, [loadUsers])
 
   const visibleUsers = useMemo(
-    () => roleFilter === 'ALL' ? users : users.filter((user) => user.role === roleFilter),
+    () => roleFilter === 'ALL' ? users : users.filter((user) => getFrontendRole(user.role) === roleFilter),
     [roleFilter, users]
   )
 

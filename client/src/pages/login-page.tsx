@@ -146,7 +146,7 @@ export function LoginPage() {
                 onClick={() => void handleQuickLogin('exec')}
                 className="border-white/15 bg-white/5 text-xs text-white hover:border-white/25 hover:bg-white/15"
               >
-                Exec
+                Executive
               </Button>
               <Button
                 type="button"
@@ -156,7 +156,7 @@ export function LoginPage() {
                 onClick={() => void handleQuickLogin('admin')}
                 className="border-white/15 bg-white/5 text-xs text-white hover:border-white/25 hover:bg-white/15"
               >
-                Admin Clerk
+                Admin
               </Button>
             </div>
             <Button

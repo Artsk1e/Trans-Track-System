@@ -43,6 +43,12 @@ export async function fetchVoyages(token: string | null, signal?: AbortSignal): 
   return response.data.data
 }
 
+export async function fetchPublicVoyages(signal?: AbortSignal): Promise<VoyageRow[]> {
+  const response = await axios.get<{ data: VoyageRow[] }>(`${API_BASE_URL}/public/voyages`, { signal })
+  if (!Array.isArray(response.data?.data)) throw new Error('The server returned an invalid public schedule list.')
+  return response.data.data
+}
+
 // Route always names both ends; branch voyages always touch Iligan, so the
 // Iligan Port name is visible as the origin or destination.
 export function formatRoute(originPort: string, originCode: string | undefined, destPort: string, destCode: string | undefined): string {

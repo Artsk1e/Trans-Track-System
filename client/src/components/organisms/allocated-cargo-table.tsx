@@ -2,6 +2,7 @@ import { forwardRef, useEffect, useRef } from 'react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
+import { StatusBadge } from '@/components/ui/status-badge'
 import {
   Table,
   TableHeader,
@@ -16,6 +17,9 @@ export interface AllocatedCargo {
   clientName: string
   spaceUsedSqft: number
   status?: string
+  paymentMode?: string
+  paymentStatus?: string
+  paymentStatusCode?: string
 }
 
 export interface AllocatedCargoSelection {
@@ -40,7 +44,7 @@ export interface AllocatedCargoTableProps {
 
 export const AllocatedCargoTable = forwardRef<HTMLDivElement, AllocatedCargoTableProps>(
   ({ className, allocations, loading = false, emptyMessage = 'No allocated cargo.', onWaybillClick, selection, pagination, ...props }, ref) => {
-    const columnCount = selection ? 5 : 4
+    const columnCount = selection ? 6 : 5
     const selectableAllocations = selection
       ? allocations.filter((allocation) =>
           selection.isSelectable ? selection.isSelectable(allocation) : true
@@ -95,6 +99,7 @@ export const AllocatedCargoTable = forwardRef<HTMLDivElement, AllocatedCargoTabl
               <TableHead className="w-[140px]">Waybill No</TableHead>
               <TableHead className="text-center">Shipper</TableHead>
               <TableHead className="text-center">Status</TableHead>
+              <TableHead className="text-center">Payment</TableHead>
               <TableHead className="text-right">Space Used (sq.ft)</TableHead>
             </TableRow>
           </TableHeader>
@@ -142,7 +147,47 @@ export const AllocatedCargoTable = forwardRef<HTMLDivElement, AllocatedCargoTabl
                     </button>
                   </TableCell>
                   <TableCell data-label="Shipper" className="text-center">{allocation.clientName}</TableCell>
-                  <TableCell data-label="Status" className="text-center text-textMuted">{allocation.status || '—'}</TableCell>
+                  <TableCell data-label="Status" className="text-center">
+                    {allocation.status ? (
+                      <StatusBadge
+                        variant={
+                          allocation.status === 'Loaded' || allocation.status === 'Delivered'
+                            ? 'success'
+                            : allocation.status === 'En Route'
+                              ? 'warning'
+                              : allocation.status === 'Gate Checked In' || allocation.status === 'Staged' || allocation.status === 'In Transit'
+                                ? 'info'
+                                : 'default'
+                        }
+                        className="whitespace-nowrap"
+                      >
+                        {allocation.status}
+                      </StatusBadge>
+                    ) : '—'}
+                  </TableCell>
+                  <TableCell data-label="Payment" className="text-center">
+                    {allocation.paymentStatus ? (
+                      <div className="flex flex-col items-center gap-0.5">
+                        <StatusBadge
+                          variant={
+                            allocation.paymentStatusCode === 'PAID'
+                              ? 'success'
+                              : allocation.paymentStatusCode === 'PARTIAL'
+                                ? 'warning'
+                                : 'default'
+                          }
+                          className="whitespace-nowrap"
+                        >
+                          {allocation.paymentStatus}
+                        </StatusBadge>
+                        {allocation.paymentMode && (
+                          <span className="text-[11px] font-medium uppercase tracking-wide text-textMuted whitespace-nowrap">
+                            {allocation.paymentMode}
+                          </span>
+                        )}
+                      </div>
+                    ) : '—'}
+                  </TableCell>
                   <TableCell data-label="Space Used (sq.ft)" className="text-right font-medium tabular-nums">
                     {allocation.spaceUsedSqft.toLocaleString()}
                   </TableCell>

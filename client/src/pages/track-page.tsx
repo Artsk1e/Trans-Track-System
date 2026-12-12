@@ -5,8 +5,7 @@ import { TrackForm } from '@/components/molecules/track-form'
 import { VesselScheduleTable } from '@/components/organisms/vessel-schedule-table'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useEffect, useState } from 'react'
-import { useAuth } from '@/contexts/auth-context'
-import { fetchVoyages, toSchedules, type VesselSchedule } from '@/lib/voyages'
+import { fetchPublicVoyages, toSchedules, type VesselSchedule } from '@/lib/voyages'
 import axios from 'axios'
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api'
@@ -31,6 +30,21 @@ interface PublicTrackingResult {
   etd: string | null
   eta: string | null
   status_history: TrackingStatusEvent[]
+}
+
+const TRACKING_STEPS = [
+  'Booked',
+  'En Route',
+  'Gate Checked In',
+  'Staged',
+  'Loaded',
+  'In Transit',
+  'Delivered',
+] as const
+
+function currentStepIndex(status: string): number {
+  const normalized = status.replace(/_/g, ' ').trim().toLowerCase()
+  return TRACKING_STEPS.findIndex((step) => step.toLowerCase() === normalized)
 }
 
 function formatTrackingStatus(status: string): string {
@@ -66,7 +80,6 @@ export function TrackPage() {
   const navigate = useNavigate()
   const location = useLocation()
   const isScheduleRoute = location.pathname === '/schedule'
-  const { token } = useAuth()
 
   const [trackingCode, setTrackingCode] = useState('')
   const [loading, setLoading] = useState(false)
@@ -75,19 +88,14 @@ export function TrackPage() {
   const [notFoundCode, setNotFoundCode] = useState('')
   const [trackResult, setTrackResult] = useState<PublicTrackingResult | null>(null)
   const [schedules, setSchedules] = useState<VesselSchedule[]>([])
-  const [schedulesLoading, setSchedulesLoading] = useState(false)
+  const [schedulesLoading, setSchedulesLoading] = useState(true)
 
-  // The voyages endpoint requires staff auth; signed-out visitors get a sign-in prompt.
   useEffect(() => {
-    if (!token) {
-      setSchedules([])
-      return
-    }
     const controller = new AbortController()
     const loadSchedules = async () => {
       setSchedulesLoading(true)
       try {
-        setSchedules(toSchedules(await fetchVoyages(token, controller.signal)).slice(0, 5))
+        setSchedules(toSchedules(await fetchPublicVoyages(controller.signal)).slice(0, 5))
       } catch {
         if (!controller.signal.aborted) setSchedules([])
       } finally {
@@ -96,7 +104,7 @@ export function TrackPage() {
     }
     void loadSchedules()
     return () => controller.abort()
-  }, [token])
+  }, [])
 
   const handleTrack = async () => {
     const query = trackingCode.trim()
@@ -190,60 +198,78 @@ export function TrackPage() {
   )
 
   // Show found timeline card
-  const renderFoundTimeline = () => (
-    <div className="mt-6 p-4 bg-page rounded-[var(--radius-control)] border border-gold-line" role="status" aria-live="polite">
-      <h3 className="text-h3 mb-4 flex items-center gap-2">
-        <span className="text-success-text font-bold">Shipment Found</span>
-      </h3>
-
-      <div className="mb-4 space-y-2">
-        <p className="text-sm text-textMuted">Waybill: <span className="font-medium text-heading">{trackResult?.waybill_number}</span></p>
-        <p className="text-sm text-textMuted">Shipper: <span className="font-medium text-heading">{trackResult?.client_name || '—'}</span></p>
-        <p className="text-sm text-textMuted">Voyage: <span className="font-medium text-heading">{trackResult?.voyage_number}</span></p>
-        <p className="text-sm text-textMuted">Vessel: <span className="font-medium text-heading">{trackResult?.vessel_name}</span></p>
-        <p className="text-sm text-textMuted">
-          Route: <span className="font-medium text-heading">{trackResult?.origin_port} to {trackResult?.destination_port}</span>
-        </p>
-        <p className="text-sm text-textMuted">Cargo space: <span className="font-medium text-heading">{Number(trackResult?.cargo_sqft).toLocaleString('en-PH')} sq.ft</span></p>
-        <p className="text-sm text-textMuted">Departure: <span className="font-medium text-heading">{formatDateTime(trackResult?.etd ?? null)}</span></p>
-        <p className="text-sm text-textMuted">Estimated arrival: <span className="font-medium text-heading">{formatDateTime(trackResult?.eta ?? null)}</span></p>
-        <p className="text-sm text-textMuted">
-          Current status:{' '}
-          <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${trackingStatusStyle(trackResult?.status ?? '')}`}>
+  const renderFoundTimeline = () => {
+    const activeStep = currentStepIndex(trackResult?.status ?? '')
+    return (
+      <div className="mt-6 p-4 bg-page rounded-[var(--radius-control)] border border-gold-line" role="status" aria-live="polite">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-h3 flex items-center gap-2">
+            <span className="text-success-text font-bold">Shipment Found</span>
+          </h3>
+          <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap ${trackingStatusStyle(trackResult?.status ?? '')}`}>
             {formatTrackingStatus(trackResult?.status ?? '')}
           </span>
-        </p>
-      </div>
-
-      <h4 className="mb-3 text-sm font-semibold text-heading">Tracking history</h4>
-      {trackResult?.status_history.length ? (
-        <div className="border-l-2 border-gold-line pl-4 space-y-4">
-          {trackResult.status_history.map((event, index) => (
-            <div key={`${event.logged_at}-${index}`} className="relative">
-              <div className="absolute -left-[-10px] top-1">
-                <div className="w-4 h-4 rounded-full bg-gold-line flex items-center justify-center">
-                  <div className="w-2 h-2 rounded-full bg-success-bg"></div>
-                </div>
-              </div>
-              <div className="flex flex-wrap justify-between gap-2">
-                <div>
-                  <p className="text-sm font-medium text-heading">{formatTrackingStatus(event.status)}</p>
-                  <p className="text-xs text-textMuted">{formatDateTime(event.logged_at)}</p>
-                  {event.location_name && <p className="mt-1 text-xs text-textMuted">{event.location_name}</p>}
-                  {event.remarks && <p className="mt-1 text-sm text-textMuted">{event.remarks}</p>}
-                </div>
-                <span className={`h-fit rounded-full px-2 py-0.5 text-xs font-medium ${trackingStatusStyle(event.status)}`}>
-                  {formatTrackingStatus(event.status)}
-                </span>
-              </div>
-            </div>
-          ))}
         </div>
-      ) : (
-        <p className="text-sm text-textMuted">No tracking updates have been recorded yet.</p>
-      )}
-    </div>
-  )
+
+        {/* 7-step shipment progress bar */}
+        <ol className="mb-5 grid grid-cols-7 gap-1" aria-label="Shipment progress">
+          {TRACKING_STEPS.map((step, index) => {
+            const reached = activeStep >= index
+            const isCurrent = activeStep === index
+            return (
+              <li key={step} className="flex flex-col items-center text-center">
+                <div
+                  className={`h-2 w-full rounded-full ${reached ? 'bg-navy' : 'bg-gray-300'}`}
+                  aria-hidden="true"
+                />
+                <span className={`mt-1.5 text-[10px] leading-tight ${isCurrent ? 'font-bold text-navy' : reached ? 'font-medium text-heading' : 'text-textMuted'}`}>
+                  {step}
+                </span>
+              </li>
+            )
+          })}
+        </ol>
+
+        <dl className="mb-5 grid grid-cols-1 gap-x-4 gap-y-2 text-sm sm:grid-cols-2">
+          <div><dt className="text-xs text-textMuted">Waybill</dt><dd className="font-semibold text-heading">{trackResult?.waybill_number}</dd></div>
+          <div><dt className="text-xs text-textMuted">Shipper</dt><dd className="font-medium text-heading">{trackResult?.client_name || '—'}</dd></div>
+          <div><dt className="text-xs text-textMuted">Voyage &amp; Vessel</dt><dd className="font-medium text-heading">{trackResult?.voyage_number} · {trackResult?.vessel_name}</dd></div>
+          <div><dt className="text-xs text-textMuted">Route</dt><dd className="font-medium text-heading">{trackResult?.origin_port} → {trackResult?.destination_port}</dd></div>
+          <div><dt className="text-xs text-textMuted">Departure (ETD)</dt><dd className="font-medium text-heading">{formatDateTime(trackResult?.etd ?? null)}</dd></div>
+          <div><dt className="text-xs text-textMuted">Estimated Arrival (ETA)</dt><dd className="font-medium text-heading">{formatDateTime(trackResult?.eta ?? null)}</dd></div>
+          <div><dt className="text-xs text-textMuted">Cargo Space</dt><dd className="font-medium text-heading tabular-nums">{Number(trackResult?.cargo_sqft).toLocaleString('en-PH')} sq.ft</dd></div>
+        </dl>
+
+        <h4 className="mb-3 text-sm font-semibold text-heading">Tracking history</h4>
+        {trackResult?.status_history.length ? (
+          <div className="border-l-2 border-gold-line pl-5 space-y-4">
+            {trackResult.status_history.map((event, index) => (
+              <div key={`${event.logged_at}-${index}`} className="relative">
+                <div className="absolute -left-[29px] top-1" aria-hidden="true">
+                  <div className="w-4 h-4 rounded-full bg-gold-line flex items-center justify-center">
+                    <div className="w-2 h-2 rounded-full bg-navy" />
+                  </div>
+                </div>
+                <div className="flex flex-wrap justify-between gap-2">
+                  <div>
+                    <p className="text-sm font-medium text-heading">{formatTrackingStatus(event.status)}</p>
+                    <p className="text-xs text-textMuted">{formatDateTime(event.logged_at)}</p>
+                    {event.location_name && <p className="mt-1 text-xs text-textMuted">{event.location_name}</p>}
+                    {event.remarks && <p className="mt-1 text-sm text-textMuted">{event.remarks}</p>}
+                  </div>
+                  <span className={`h-fit rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap ${trackingStatusStyle(event.status)}`}>
+                    {formatTrackingStatus(event.status)}
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="text-sm text-textMuted">No tracking updates have been recorded yet.</p>
+        )}
+      </div>
+    )
+  }
 
   return (
     <AuthShell backHref="/login" backLabel="Staff sign in">
@@ -254,8 +280,8 @@ export function TrackPage() {
         />
 
         <AuthCard
-          title="Track Your Shipment!"
-          subtitle="Enter your waybill number or the tracking code from your booking receipt"
+          title="Track Your Shipment"
+          subtitle="Enter the Waybill Number from your shipping receipt (e.g. WB-2026-000001)"
           titleIcon="Ship"
         >
           <TrackForm
@@ -284,7 +310,7 @@ export function TrackPage() {
           loading={schedulesLoading}
           title="Vessel Schedules"
           subtitle="Upcoming departures from Iligan"
-          emptyMessage={token ? 'No scheduled voyages yet.' : 'Sign in to view schedules.'}
+          emptyMessage="No scheduled voyages available right now."
           onViewAll={() => navigate('/schedule')}
         />
       </div>

@@ -20,17 +20,21 @@ export interface SearchPanelProps {
 export const SearchPanel = forwardRef<HTMLDivElement, SearchPanelProps>(
   ({ className, waybillValue, onWaybillChange, statusValue, onStatusChange, onSearch, onNewWaybill, statusOptions, loading = false }, ref) => {
     return (
-      <div
-        ref={ref}
+      <form
+        ref={ref as React.Ref<HTMLFormElement>}
+        onSubmit={(e) => {
+          e.preventDefault()
+          onSearch()
+        }}
         className={cn(
           'card-base p-5',
           'flex flex-col gap-4 sm:flex-row sm:items-end sm:gap-4',
           className
         )}
       >
-        <div className="w-full sm:w-[280px]">
+        <div className="w-full sm:w-[300px]">
           <label htmlFor="waybill-search" className="text-sm font-semibold text-slate mb-1.5 block">
-            Waybill Number
+            Search Waybills
           </label>
           <div className="relative">
             <Icon name="Search" size="md" className="absolute left-3 top-1/2 -translate-y-1/2 text-textMuted" aria-hidden="true" />
@@ -39,7 +43,7 @@ export const SearchPanel = forwardRef<HTMLDivElement, SearchPanelProps>(
               variant="search"
               value={waybillValue}
               onChange={(e) => onWaybillChange(e.target.value)}
-              placeholder="Enter waybill number..."
+              placeholder="Waybill no., voyage, or client..."
               floatingLabel
               disabled={loading}
             />
@@ -62,15 +66,16 @@ export const SearchPanel = forwardRef<HTMLDivElement, SearchPanelProps>(
 
         <div className="flex gap-3 w-full sm:w-auto">
           <Button
+            type="submit"
             variant="primary"
             size="md"
-            onClick={onSearch}
             loading={loading}
             className="flex-1 sm:flex-none"
           >
             Search
           </Button>
           <Button
+            type="button"
             variant="secondary"
             size="md"
             onClick={onNewWaybill}
@@ -81,7 +86,7 @@ export const SearchPanel = forwardRef<HTMLDivElement, SearchPanelProps>(
             New Waybill
           </Button>
         </div>
-      </div>
+      </form>
     )
   }
 )

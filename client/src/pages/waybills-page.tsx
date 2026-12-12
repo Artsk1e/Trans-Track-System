@@ -56,6 +56,8 @@ const emptyForm = {
   cargoType: 'ROLLING_CARGO',
   paymentMode: 'COLLECT',
   space: '',
+  vehiclePlate: '',
+  cargoDescription: '',
 }
 
 type FormField = keyof typeof emptyForm
@@ -84,6 +86,8 @@ interface GateWaybill {
   departure: string | null
   shipper_id: number | string
   consignee_id: number | string
+  shipper_name?: string | null
+  consignee_name?: string | null
   current_status: string
   payment_status: string
   payment_status_code: string
@@ -96,14 +100,52 @@ interface GateWaybill {
 }
 
 const CARGO_TYPE_LABELS: Record<string, string> = {
-  ROLLING_CARGO: 'Rolling cargo',
-  LOOSE_CARGO: 'Loose cargo',
+  ROLLING_CARGO: 'Rolling Cargo',
+  LOOSE_CARGO: 'Loose Cargo',
   CONTAINER: 'Container',
+}
+
+const PAYMENT_MODE_LABELS: Record<string, string> = {
+  PREPAID: 'Prepaid',
+  COLLECT: 'Collect',
+  ACCOUNT: 'Account',
+}
+
+const PAYMENT_MODE_DESCRIPTIONS: Record<string, string> = {
+  PREPAID: 'Shipper settles freight at Iligan counter before cargo is loaded onto the vessel.',
+  COLLECT: 'Consignee settles freight at destination port before cargo release.',
+  ACCOUNT: 'Approved corporate credit account billed monthly — no cash required at gate.',
+}
+
+const PAYMENT_STATUS_LABELS: Record<string, string> = {
+  UNPAID: 'Unpaid',
+  PARTIAL: 'Partially Paid',
+  PAID: 'Paid',
+  REFUNDED: 'Refunded',
+}
+
+const FREIGHT_RATES: Record<string, number> = {
+  ROLLING_CARGO: 150,
+  LOOSE_CARGO: 120,
+  CONTAINER: 15000,
 }
 
 function formatCargoType(value: string): string {
   if (!value) return '—'
   return CARGO_TYPE_LABELS[value] ?? value.replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, (character) => character.toUpperCase())
+}
+
+function formatPaymentMode(value: string): string {
+  if (!value) return '—'
+  return PAYMENT_MODE_LABELS[value] ?? value
+}
+
+function estimateFreight(cargoType: string, spaceInput: string): number | null {
+  const sqft = Number(spaceInput)
+  if (!Number.isFinite(sqft) || sqft <= 0) return null
+  if (cargoType === 'CONTAINER') return FREIGHT_RATES.CONTAINER
+  const rate = FREIGHT_RATES[cargoType]
+  return rate ? rate * sqft : null
 }
 
 function formatSqft(value: number | string): string {
@@ -114,49 +156,9 @@ function formatSqft(value: number | string): string {
 function formatPeso(value: number | string): string {
   const amount = Number(value)
   return Number.isFinite(amount)
-    ? `₱${amount.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+    ? `₱ ${amount.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
     : '—'
 }
-
-const gateWaybillColumns: DataTableColumn<GateWaybill>[] = [
-  { key: 'waybill_id', header: 'Waybill No.' },
-  { key: 'voyage_number', header: 'Voyage' },
-  {
-    key: 'cargo_type',
-    header: 'Cargo',
-    render: (row) => `${formatCargoType(row.cargo_type)} · ${formatSqft(row.cargo_sqft)}`,
-  },
-  { key: 'freight_charge', header: 'Freight', render: (row) => formatPeso(row.freight_charge) },
-  {
-    key: 'departure',
-    header: 'Departure',
-    render: (row) => formatDateTime(row.departure),
-  },
-  {
-    key: 'current_status',
-    header: 'Status',
-    render: (row) => (
-      <StatusBadge variant={gateStatusVariant(row.current_status)}>
-        {row.current_status}
-      </StatusBadge>
-    ),
-  },
-  {
-    key: 'payment_status',
-    header: 'Payment',
-    render: (row) => (
-      <StatusBadge variant={row.payment_status_code === 'PAID' ? 'success' : row.payment_status_code === 'PARTIAL' ? 'warning' : 'default'}>
-        {row.payment_status}
-      </StatusBadge>
-    ),
-  },
-  { key: 'vehicle_plate', header: 'Vehicle', render: (row) => row.vehicle_plate || '—' },
-  {
-    key: 'gate_checkin_time',
-    header: 'Gate Check-in',
-    render: (row) => formatDateTime(row.gate_checkin_time),
-  },
-]
 
 function formatDateTime(value: string | null): string {
   if (!value) return '—'
@@ -205,7 +207,7 @@ export function WaybillsPage() {
   const [form, setForm] = useState(emptyForm)
   const [errors, setErrors] = useState<Partial<Record<FormField, string>>>({})
   const [notice, setNotice] = useState('')
-  const [createdTrackingCode, setCreatedTrackingCode] = useState('')
+  const [createdWaybillId, setCreatedWaybillId] = useState('')
   const [copyMessage, setCopyMessage] = useState('')
   const [bookingClients, setBookingClients] = useState<BookingClient[]>([])
   const [bookingVoyages, setBookingVoyages] = useState<BookingVoyage[]>([])
@@ -364,27 +366,123 @@ export function WaybillsPage() {
     return names
   }, [bookingClients])
 
+  const resolveShipperName = useMemo(
+    () => (row: GateWaybill) => row.shipper_name || clientNameById.get(String(row.shipper_id)) || `Client #${row.shipper_id}`,
+    [clientNameById]
+  )
+  const resolveConsigneeName = useMemo(
+    () => (row: GateWaybill) => row.consignee_name || clientNameById.get(String(row.consignee_id)) || `Client #${row.consignee_id}`,
+    [clientNameById]
+  )
+
+  const gateWaybillColumns = useMemo<DataTableColumn<GateWaybill>[]>(() => [
+    {
+      key: 'waybill_id',
+      header: 'Waybill No.',
+      render: (row) => <span className="font-semibold text-heading whitespace-nowrap">{row.waybill_id}</span>,
+    },
+    {
+      key: 'voyage_number',
+      header: 'Voyage',
+      render: (row) => (
+        <div className="min-w-[110px]">
+          <p className="font-medium text-heading whitespace-nowrap">{row.voyage_number}</p>
+          <p className="text-xs text-textMuted whitespace-nowrap">{formatDateTime(row.departure)}</p>
+        </div>
+      ),
+    },
+    {
+      key: 'shipper_name',
+      header: 'Shipper / Consignee',
+      render: (row) => (
+        <div className="min-w-[170px]">
+          <p className="font-medium text-heading">{resolveShipperName(row)}</p>
+          <p className="text-xs text-textMuted">to {resolveConsigneeName(row)}</p>
+        </div>
+      ),
+    },
+    {
+      key: 'cargo_type',
+      header: 'Cargo Type',
+      render: (row) => <span className="whitespace-nowrap">{formatCargoType(row.cargo_type)}</span>,
+    },
+    {
+      key: 'cargo_sqft',
+      header: 'Space',
+      align: 'right',
+      render: (row) => <span className="tabular-nums whitespace-nowrap">{formatSqft(row.cargo_sqft)}</span>,
+    },
+    {
+      key: 'freight_charge',
+      header: 'Freight (₱)',
+      align: 'right',
+      render: (row) => <span className="font-semibold text-heading tabular-nums whitespace-nowrap">{formatPeso(row.freight_charge)}</span>,
+    },
+    {
+      key: 'current_status',
+      header: 'Status',
+      align: 'center',
+      render: (row) => (
+        <StatusBadge variant={gateStatusVariant(row.current_status)} className="whitespace-nowrap">
+          {row.current_status}
+        </StatusBadge>
+      ),
+    },
+    {
+      key: 'payment_status',
+      header: 'Payment',
+      align: 'center',
+      render: (row) => (
+        <div className="flex flex-col items-center gap-1">
+          <StatusBadge
+            variant={row.payment_status_code === 'PAID' ? 'success' : row.payment_status_code === 'PARTIAL' ? 'warning' : 'default'}
+            className="whitespace-nowrap"
+          >
+            {row.payment_status}
+          </StatusBadge>
+          <span className="text-[11px] font-medium uppercase tracking-wide text-textMuted whitespace-nowrap">
+            {formatPaymentMode(row.payment_mode)}
+          </span>
+        </div>
+      ),
+    },
+  ], [resolveConsigneeName, resolveShipperName])
+
   const handleSearch = () => {
     setAppliedQuery(waybillValue.trim())
     setCurrentPage(1)
   }
 
   const filtered = useMemo(() => {
-    const query = appliedQuery.toLowerCase().replace(/\s+/g, '')
-    return waybills.filter((waybill) => (
-      !query || waybill.waybill_id.toLowerCase().replace(/\s+/g, '').includes(query)
-    ))
-  }, [appliedQuery, waybills])
+    const query = appliedQuery.toLowerCase().trim()
+    const compact = query.replace(/\s+/g, '')
+    return waybills.filter((waybill) => {
+      if (!query) return true
+      return (
+        waybill.waybill_id.toLowerCase().replace(/\s+/g, '').includes(compact) ||
+        waybill.voyage_number.toLowerCase().includes(query) ||
+        resolveShipperName(waybill).toLowerCase().includes(query) ||
+        resolveConsigneeName(waybill).toLowerCase().includes(query)
+      )
+    })
+  }, [appliedQuery, resolveConsigneeName, resolveShipperName, waybills])
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
   const page = Math.min(currentPage, totalPages)
   const pageRows = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
   const nextStatus = selected ? NEXT_STATUS[selected.current_status] : undefined
+  const paymentBlocksLoading = Boolean(
+    selected &&
+    nextStatus?.code === 'LOADED' &&
+    selected.payment_mode === 'PREPAID' &&
+    selected.payment_status_code !== 'PAID'
+  )
   const paymentBlocksDelivery = Boolean(
     selected &&
     nextStatus?.code === 'DELIVERED' &&
     selected.payment_status_code !== 'PAID' &&
     selected.payment_mode !== 'ACCOUNT'
   )
+  const estimatedFreight = estimateFreight(form.cargoType, form.space)
 
   const updateForm = (field: FormField, value: string) => {
     setForm((prev) => ({ ...prev, [field]: value }))
@@ -397,7 +495,7 @@ export function WaybillsPage() {
     setErrors({})
     setCreationError('')
     setNotice('')
-    setCreatedTrackingCode('')
+    setCreatedWaybillId('')
     setCopyMessage('')
     setShowNewWaybillDialog(true)
   }
@@ -410,6 +508,7 @@ export function WaybillsPage() {
     setSelected(waybill)
     setCheckInError('')
     setStatusError('')
+    setPaymentError('')
   }
 
   const handleCreate = async (e: FormEvent) => {
@@ -419,6 +518,9 @@ export function WaybillsPage() {
     if (!form.voyageId || !selectedVoyage) next.voyageId = 'Select an available voyage.'
     if (!form.shipperId) next.shipperId = 'Select a shipper.'
     if (!form.consigneeId) next.consigneeId = 'Select a consignee.'
+    else if (form.shipperId && form.shipperId === form.consigneeId) {
+      next.consigneeId = 'Shipper and consignee must be different companies.'
+    }
     if (!Number.isFinite(Number(form.space)) || Number(form.space) <= 0) next.space = 'Enter the space used in sq.ft.'
     else if (selectedVoyage && Number(form.space) > Number(selectedVoyage.remaining_sqft)) {
       next.space = "The requested space exceeds this voyage's remaining deck capacity."
@@ -450,6 +552,8 @@ export function WaybillsPage() {
         cargo_type: form.cargoType,
         payment_mode: form.paymentMode,
         cargo_sqft: Number(form.space),
+        vehicle_plate: form.vehiclePlate.trim() || undefined,
+        cargo_description: form.cargoDescription.trim() || undefined,
       }, {
         headers: { Authorization: `Bearer ${token}` },
       })
@@ -463,9 +567,9 @@ export function WaybillsPage() {
       setStatusValue('all')
       setCurrentPage(1)
       setReloadKey((key) => key + 1)
-      setCreatedTrackingCode(response.data.data?.public_tracking_code ?? '')
+      setCreatedWaybillId(createdWaybill)
       setCopyMessage('')
-      setNotice(`Waybill ${createdWaybill} was booked. Remaining deck space: ${Number(response.data.data?.remaining_sqft).toLocaleString()} sq.ft.`)
+      setNotice(`Waybill ${createdWaybill} was booked. Remaining deck space: ${Number(response.data.data?.remaining_sqft).toLocaleString('en-PH')} sq.ft.`)
       setShowNewWaybillDialog(false)
     } catch (error) {
       setCreationError(getApiErrorMessage(error))
@@ -474,12 +578,12 @@ export function WaybillsPage() {
     }
   }
 
-  const handleCopyTrackingCode = async () => {
+  const handleCopyWaybillNumber = async () => {
     try {
-      await navigator.clipboard.writeText(createdTrackingCode)
-      setCopyMessage('Tracking code copied.')
+      await navigator.clipboard.writeText(createdWaybillId)
+      setCopyMessage('Waybill number copied.')
     } catch {
-      setCopyMessage('Copy was unavailable. Select and copy the tracking code above.')
+      setCopyMessage('Copy was unavailable. Select and copy the waybill number above.')
     }
   }
 
@@ -506,7 +610,7 @@ export function WaybillsPage() {
       }
 
       setNotice(`Waybill ${selected.waybill_id} checked in at gate.`)
-      setCreatedTrackingCode('')
+      setCreatedWaybillId('')
       setCopyMessage('')
       setSelected(null)
       setReloadKey((key) => key + 1)
@@ -517,7 +621,7 @@ export function WaybillsPage() {
     }
   }
 
-  const handleUpdatePayment = async (newPaymentStatus: string) => {
+  const handleUpdatePayment = async (newPaymentStatus: 'PARTIAL' | 'PAID') => {
     if (!selected) return
     if (!token) {
       setPaymentError('Your session is missing. Please sign in again.')
@@ -536,8 +640,14 @@ export function WaybillsPage() {
         throw new Error('The server did not confirm the payment update.')
       }
 
-      setNotice(`${selected.waybill_id} payment updated to ${newPaymentStatus}.`)
-      setSelected((current) => (current ? { ...current, payment_status_code: newPaymentStatus } : current))
+      const nextLabel = PAYMENT_STATUS_LABELS[newPaymentStatus] ?? newPaymentStatus
+      setNotice(`${selected.waybill_id} payment marked as ${nextLabel}.`)
+      setSelected((current) => (
+        current
+          ? { ...current, payment_status_code: newPaymentStatus, payment_status: nextLabel }
+          : current
+      ))
+      setStatusError('')
       setReloadKey((key) => key + 1)
     } catch (error) {
       setPaymentError(getApiErrorMessage(error))
@@ -550,6 +660,10 @@ export function WaybillsPage() {
     if (!selected) return
     const next = NEXT_STATUS[selected.current_status]
     if (!next) return
+    if (next.code === 'LOADED' && selected.payment_mode === 'PREPAID' && selected.payment_status_code !== 'PAID') {
+      setStatusError('Prepaid waybills must be marked Paid before loading onto the vessel.')
+      return
+    }
     if (next.code === 'DELIVERED' && selected.payment_status_code !== 'PAID' && selected.payment_mode !== 'ACCOUNT') {
       setStatusError('Collect the balance or set the payment mode to Account before marking this waybill Delivered.')
       return
@@ -572,7 +686,7 @@ export function WaybillsPage() {
       }
 
       setNotice(`${selected.waybill_id} moved to ${next.label}.`)
-      setCreatedTrackingCode('')
+      setCreatedWaybillId('')
       setCopyMessage('')
       setSelected((current) => (current ? { ...current, current_status: next.label } : current))
       setReloadKey((key) => key + 1)
@@ -604,7 +718,7 @@ export function WaybillsPage() {
       }
 
       setNotice(`${selected.waybill_id} was cancelled.`)
-      setCreatedTrackingCode('')
+      setCreatedWaybillId('')
       setCopyMessage('')
       setSelected(null)
       setReloadKey((key) => key + 1)
@@ -618,15 +732,15 @@ export function WaybillsPage() {
   return (
     <AppPage>
       {notice && (
-        <div className="mb-4 rounded-[var(--radius-control)] border border-success-bg bg-success-bg/20 p-3 text-sm text-success-text" role="status">
+        <div className="mb-4 rounded-[var(--radius-control)] border border-success-bg bg-success-bg/20 p-3 text-sm text-success-text" role="status" aria-atomic="true">
           <p>{notice}</p>
-          {createdTrackingCode && (
+          {createdWaybillId && (
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <span>
-                Public tracking code: <strong className="select-all">{createdTrackingCode}</strong>
+                Customer tracking number: <strong className="select-all font-mono">{createdWaybillId}</strong>
               </span>
-              <Button type="button" variant="outline" size="sm" onClick={handleCopyTrackingCode}>
-                Copy tracking code
+              <Button type="button" variant="outline" size="sm" onClick={() => void handleCopyWaybillNumber()}>
+                Copy waybill number
               </Button>
             </div>
           )}
@@ -738,34 +852,40 @@ export function WaybillsPage() {
                 {voyageOptions.length === 0 && (
                   <p className="text-sm text-textMuted" role="status">No scheduled or boarding voyages are available for booking.</p>
                 )}
-                <Select
-                  label="Shipper"
-                  id="shipper"
-                  options={shipperOptions}
-                  value={form.shipperId}
-                  placeholder="Select a shipper"
-                  onChange={(e) => updateForm('shipperId', e.target.value)}
-                  error={errors.shipperId}
-                  required
-                  disabled={shipperOptions.length === 0}
-                />
-                {shipperOptions.length === 0 && (
-                  <p className="text-sm text-textMuted" role="status">No clients are registered as shippers.</p>
-                )}
-                <Select
-                  label="Consignee"
-                  id="consignee"
-                  options={consigneeOptions}
-                  value={form.consigneeId}
-                  placeholder="Select a consignee"
-                  onChange={(e) => updateForm('consigneeId', e.target.value)}
-                  error={errors.consigneeId}
-                  required
-                  disabled={consigneeOptions.length === 0}
-                />
-                {consigneeOptions.length === 0 && (
-                  <p className="text-sm text-textMuted" role="status">No clients are registered as consignees.</p>
-                )}
+                <div>
+                  <Select
+                    label="Shipper (Sender)"
+                    id="shipper"
+                    options={shipperOptions}
+                    value={form.shipperId}
+                    placeholder="Select shipper company"
+                    onChange={(e) => updateForm('shipperId', e.target.value)}
+                    error={errors.shipperId}
+                    required
+                    disabled={shipperOptions.length === 0}
+                  />
+                  <p className="mt-1 text-xs text-textMuted">Company or person dropping off cargo at the origin terminal.</p>
+                  {shipperOptions.length === 0 && (
+                    <p className="mt-1 text-sm text-textMuted" role="status">No clients are registered as shippers.</p>
+                  )}
+                </div>
+                <div>
+                  <Select
+                    label="Consignee (Receiver)"
+                    id="consignee"
+                    options={consigneeOptions}
+                    value={form.consigneeId}
+                    placeholder="Select consignee company"
+                    onChange={(e) => updateForm('consigneeId', e.target.value)}
+                    error={errors.consigneeId}
+                    required
+                    disabled={consigneeOptions.length === 0}
+                  />
+                  <p className="mt-1 text-xs text-textMuted">Company or person receiving cargo at the destination port.</p>
+                  {consigneeOptions.length === 0 && (
+                    <p className="mt-1 text-sm text-textMuted" role="status">No clients are registered as consignees.</p>
+                  )}
+                </div>
                 <Select
                   label="Cargo Type"
                   id="cargo-type"
@@ -774,18 +894,23 @@ export function WaybillsPage() {
                   onChange={(e) => updateForm('cargoType', e.target.value)}
                   required
                 />
-                <Select
-                  label="Payment Mode"
-                  id="payment-mode"
-                  options={[
-                    { value: 'PREPAID', label: 'Prepaid' },
-                    { value: 'COLLECT', label: 'Collect' },
-                    { value: 'ACCOUNT', label: 'Account' },
-                  ]}
-                  value={form.paymentMode || 'COLLECT'}
-                  onChange={(e) => updateForm('paymentMode', e.target.value)}
-                  required
-                />
+                <div>
+                  <Select
+                    label="Payment Mode (Billing Terms)"
+                    id="payment-mode"
+                    options={[
+                      { value: 'PREPAID', label: 'Prepaid — Paid before loading' },
+                      { value: 'COLLECT', label: 'Collect — Paid at destination' },
+                      { value: 'ACCOUNT', label: 'Account — Corporate monthly billing' },
+                    ]}
+                    value={form.paymentMode || 'COLLECT'}
+                    onChange={(e) => updateForm('paymentMode', e.target.value)}
+                    required
+                  />
+                  <p className="mt-1 text-xs text-textMuted">
+                    {PAYMENT_MODE_DESCRIPTIONS[form.paymentMode || 'COLLECT']}
+                  </p>
+                </div>
                 <TextInput
                   label="Space Used (sq.ft)"
                   id="space-used"
@@ -798,10 +923,37 @@ export function WaybillsPage() {
                   error={errors.space}
                   required
                 />
-                {selectedVoyage && (
-                  <p className="text-sm text-textMuted">
-                    Remaining deck space: {Number(selectedVoyage.remaining_sqft).toLocaleString('en-PH')} sq.ft
-                  </p>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <TextInput
+                    label="Vehicle Plate (optional)"
+                    id="vehicle-plate"
+                    placeholder="e.g. ABC-1234"
+                    maxLength={20}
+                    value={form.vehiclePlate}
+                    onChange={(e) => updateForm('vehiclePlate', e.target.value)}
+                  />
+                  <TextInput
+                    label="Cargo Description (optional)"
+                    id="cargo-description"
+                    placeholder="e.g. 10-wheeler dry goods"
+                    maxLength={120}
+                    value={form.cargoDescription}
+                    onChange={(e) => updateForm('cargoDescription', e.target.value)}
+                  />
+                </div>
+                {(selectedVoyage || estimatedFreight !== null) && (
+                  <div className="rounded-xl border border-gold-line bg-page/60 p-3 text-sm space-y-1">
+                    {selectedVoyage && (
+                      <p className="text-textMuted">
+                        Remaining voyage deck space: <strong className="text-heading">{Number(selectedVoyage.remaining_sqft).toLocaleString('en-PH')} sq.ft</strong>
+                      </p>
+                    )}
+                    {estimatedFreight !== null && (
+                      <p className="text-textMuted">
+                        Estimated freight charge: <strong className="text-navy">{formatPeso(estimatedFreight)}</strong> <span className="text-xs">(initial payment status: Unpaid)</span>
+                      </p>
+                    )}
+                  </div>
                 )}
               </>
             )}
@@ -836,45 +988,64 @@ export function WaybillsPage() {
                 <DialogTitle>{selected.waybill_id}</DialogTitle>
                 <DialogDescription>Voyage {selected.voyage_number}</DialogDescription>
               </DialogHeader>
-              <dl className="grid grid-cols-[130px_1fr] gap-y-2 text-sm">
+              <dl className="grid grid-cols-[135px_1fr] gap-y-2.5 text-sm">
                 <dt className="text-textMuted">Status</dt>
-                <dd><StatusBadge variant={gateStatusVariant(selected.current_status)}>{selected.current_status}</StatusBadge></dd>
+                <dd><StatusBadge variant={gateStatusVariant(selected.current_status)} className="whitespace-nowrap">{selected.current_status}</StatusBadge></dd>
                 <dt className="text-textMuted">Departure</dt>
                 <dd className="font-medium text-heading">{formatDateTime(selected.departure)}</dd>
                 <dt className="text-textMuted">Shipper</dt>
-                <dd className="font-medium text-heading">{clientNameById.get(String(selected.shipper_id)) || `Client #${selected.shipper_id}`}</dd>
+                <dd className="font-medium text-heading">{resolveShipperName(selected)}</dd>
                 <dt className="text-textMuted">Consignee</dt>
-                <dd className="font-medium text-heading">{clientNameById.get(String(selected.consignee_id)) || `Client #${selected.consignee_id}`}</dd>
+                <dd className="font-medium text-heading">{resolveConsigneeName(selected)}</dd>
                 <dt className="text-textMuted">Cargo Type</dt>
                 <dd className="font-medium text-heading">{formatCargoType(selected.cargo_type)}</dd>
                 <dt className="text-textMuted">Space Used</dt>
-                <dd className="font-medium text-heading">{formatSqft(selected.cargo_sqft)}</dd>
+                <dd className="font-medium text-heading tabular-nums">{formatSqft(selected.cargo_sqft)}</dd>
                 <dt className="text-textMuted">Freight Charge</dt>
-                <dd className="font-medium text-heading">{formatPeso(selected.freight_charge)}</dd>
+                <dd className="font-semibold text-navy tabular-nums">{formatPeso(selected.freight_charge)}</dd>
+                <dt className="text-textMuted">Payment Mode</dt>
+                <dd className="font-medium text-heading">{formatPaymentMode(selected.payment_mode)}</dd>
                 <dt className="text-textMuted">Vehicle</dt>
                 <dd className="font-medium text-heading">{selected.vehicle_plate || '—'}</dd>
                 <dt className="text-textMuted">Gate Check-in</dt>
                 <dd className="font-medium text-heading">{formatDateTime(selected.gate_checkin_time)}</dd>
-                <dt className="text-textMuted">Payment</dt>
+                <dt className="text-textMuted">Cashier Status</dt>
                 <dd>
                   <div className="flex flex-col gap-2">
-                    <StatusBadge variant={selected.payment_status_code === 'PAID' ? 'success' : selected.payment_status_code === 'PARTIAL' ? 'warning' : 'default'}>
-                      {selected.payment_status}
-                    </StatusBadge>
-                    <div className="flex gap-2">
-                      {selected.payment_status_code !== 'PAID' && (
+                    <div>
+                      <StatusBadge
+                        variant={selected.payment_status_code === 'PAID' ? 'success' : selected.payment_status_code === 'PARTIAL' ? 'warning' : 'default'}
+                        className="whitespace-nowrap"
+                      >
+                        {selected.payment_status}
+                      </StatusBadge>
+                    </div>
+                    {selected.payment_status_code !== 'PAID' && (
+                      <div className="flex flex-wrap gap-2">
                         <Button
                           type="button"
-                          variant="secondary"
+                          variant="primary"
                           size="sm"
-                          onClick={() => void handleUpdatePayment(selected.payment_status_code === 'UNPAID' ? 'PARTIAL' : 'PAID')}
+                          onClick={() => void handleUpdatePayment('PAID')}
                           loading={paymentUpdating}
                           disabled={paymentUpdating}
                         >
-                          Mark as {selected.payment_status_code === 'UNPAID' ? 'Partial' : 'Paid'}
+                          Mark as Paid
                         </Button>
-                      )}
-                    </div>
+                        {selected.payment_status_code === 'UNPAID' && (
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => void handleUpdatePayment('PARTIAL')}
+                            loading={paymentUpdating}
+                            disabled={paymentUpdating}
+                          >
+                            Mark as Partial
+                          </Button>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </dd>
               </dl>
@@ -895,13 +1066,18 @@ export function WaybillsPage() {
                     variant="primary"
                     onClick={() => void handleAdvanceStatus()}
                     loading={statusUpdating}
-                    disabled={statusUpdating || cancelling || paymentBlocksDelivery}
+                    disabled={statusUpdating || cancelling || paymentBlocksLoading || paymentBlocksDelivery}
                   >
                     Move to {nextStatus.label}
                   </Button>
+                  {paymentBlocksLoading && (
+                    <p className="text-sm text-error" role="note">
+                      Prepaid cargo must be marked Paid before loading onto the vessel.
+                    </p>
+                  )}
                   {paymentBlocksDelivery && (
                     <p className="text-sm text-error" role="note">
-                      Payment must be settled, or the payment mode set to Account, before marking this waybill Delivered.
+                      Payment must be marked Paid, or billed on Account, before releasing cargo as Delivered.
                     </p>
                   )}
                 </div>

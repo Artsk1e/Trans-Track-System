@@ -4,14 +4,12 @@ import { VesselScheduleTable } from '@/components/organisms/vessel-schedule-tabl
 import { Button } from '@/components/ui/button'
 import { useNavigate } from 'react-router-dom'
 import { useEffect, useState } from 'react'
-import { useAuth } from '@/contexts/auth-context'
-import { fetchVoyages, toSchedules, type VoyageRow } from '@/lib/voyages'
+import { fetchPublicVoyages, toSchedules, type VoyageRow } from '@/lib/voyages'
 
 export function SchedulePage() {
   const navigate = useNavigate()
-  const { token } = useAuth()
   const [voyages, setVoyages] = useState<VoyageRow[]>([])
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
 
@@ -22,19 +20,13 @@ export function SchedulePage() {
     }
   }
 
-  // The voyages endpoint requires staff auth; signed-out visitors get a sign-in prompt.
   useEffect(() => {
-    if (!token) {
-      setVoyages([])
-      setLoadError('')
-      return
-    }
     const controller = new AbortController()
     const load = async () => {
       setLoading(true)
       setLoadError('')
       try {
-        setVoyages(await fetchVoyages(token, controller.signal))
+        setVoyages(await fetchPublicVoyages(controller.signal))
       } catch (error) {
         if (controller.signal.aborted) return
         setVoyages([])
@@ -45,7 +37,7 @@ export function SchedulePage() {
     }
     void load()
     return () => controller.abort()
-  }, [token, reloadKey])
+  }, [reloadKey])
 
   return (
     <AuthShell backHref="/login" backLabel="Staff sign in">
@@ -64,18 +56,12 @@ export function SchedulePage() {
           </div>
         )}
 
-        {!token && !loadError && (
-          <p className="rounded-lg bg-page p-4 text-sm text-slate" role="note">
-            Sign in as staff to view the live vessel schedule.
-          </p>
-        )}
-
         <VesselScheduleTable
           schedules={toSchedules(voyages)}
           loading={loading}
           title="Vessel Schedules"
           subtitle="All upcoming departures from Iligan"
-          emptyMessage={token ? 'No scheduled voyages yet.' : 'Sign in to view schedules.'}
+          emptyMessage="No scheduled voyages available right now."
         />
       </div>
     </AuthShell>

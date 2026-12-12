@@ -45,13 +45,32 @@ interface Voyage {
   remaining_sqft: number | string
 }
 
-type Tab = 'vessels' | 'voyages' | 'ports'
+interface ClientRow {
+  client_id: number
+  client_type: 'SHIPPER' | 'CONSIGNEE' | 'BOTH'
+  company_name: string | null
+  contact_person: string
+  phone_number: string
+  email: string | null
+}
+
+type Tab = 'vessels' | 'voyages' | 'ports' | 'clients'
 
 type VesselForm =
   | { mode: 'create'; vessel_name: string; vessel_type: Vessel['vessel_type']; total_deck_sqft: string; max_cargo_weight_tons: string; max_teu_capacity: string }
   | { mode: 'edit'; vessel_id: number; status: Vessel['status']; is_active: boolean }
 
 type PortForm = { mode: 'create' | 'edit'; port_id?: number; port_code: string; port_name: string; city: string; province: string }
+
+type ClientForm = {
+  mode: 'create' | 'edit'
+  client_id?: number
+  client_type: ClientRow['client_type']
+  company_name: string
+  contact_person: string
+  phone_number: string
+  email: string
+}
 
 type VoyageForm =
   | {
@@ -99,6 +118,12 @@ const voyageStatusOptions = [
   { value: 'CANCELLED', label: 'Cancelled' },
 ]
 
+const clientTypeOptions = [
+  { value: 'BOTH', label: 'Shipper & Consignee' },
+  { value: 'SHIPPER', label: 'Shipper only' },
+  { value: 'CONSIGNEE', label: 'Consignee only' },
+]
+
 export function FleetPage() {
   const { token } = useAuth()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -107,18 +132,22 @@ export function FleetPage() {
   const [vessels, setVessels] = useState<Vessel[]>([])
   const [ports, setPorts] = useState<Port[]>([])
   const [voyages, setVoyages] = useState<Voyage[]>([])
+  const [clients, setClients] = useState<ClientRow[]>([])
 
   const [vesselsLoading, setVesselsLoading] = useState(true)
   const [portsLoading, setPortsLoading] = useState(true)
   const [voyagesLoading, setVoyagesLoading] = useState(true)
+  const [clientsLoading, setClientsLoading] = useState(true)
 
   const [vesselsError, setVesselsError] = useState('')
   const [portsError, setPortsError] = useState('')
   const [voyagesError, setVoyagesError] = useState('')
+  const [clientsError, setClientsError] = useState('')
 
   const [vesselForm, setVesselForm] = useState<VesselForm | null>(null)
   const [portForm, setPortForm] = useState<PortForm | null>(null)
   const [voyageForm, setVoyageForm] = useState<VoyageForm | null>(null)
+  const [clientForm, setClientForm] = useState<ClientForm | null>(null)
 
   const [saving, setSaving] = useState(false)
   const [formError, setFormError] = useState('')
@@ -157,11 +186,23 @@ export function FleetPage() {
     }
   }, [token])
 
+  const loadClients = useCallback(async () => {
+    try {
+      const response = await axios.get(`${API_BASE_URL}/master/clients`, { headers: token ? { Authorization: `Bearer ${token}` } : undefined })
+      setClients(Array.isArray(response.data?.data) ? response.data.data : [])
+    } catch {
+      setClientsError('Could not load client directory. Try again.')
+    } finally {
+      setClientsLoading(false)
+    }
+  }, [token])
+
   useEffect(() => {
     void loadVessels()
     void loadPorts()
     void loadVoyages()
-  }, [loadPorts, loadVessels, loadVoyages])
+    void loadClients()
+  }, [loadClients, loadPorts, loadVessels, loadVoyages])
 
   const switchTab = (newTab: Tab) => {
     setTab(newTab)
@@ -247,10 +288,37 @@ export function FleetPage() {
     setPortForm(null)
   }
 
+  const startCreateClient = () => {
+    setNotice('')
+    setFormError('')
+    setClientForm({ mode: 'create', client_type: 'BOTH', company_name: '', contact_person: '', phone_number: '', email: '' })
+    setVesselForm(null)
+    setPortForm(null)
+    setVoyageForm(null)
+  }
+
+  const startEditClient = (client: ClientRow) => {
+    setNotice('')
+    setFormError('')
+    setClientForm({
+      mode: 'edit',
+      client_id: client.client_id,
+      client_type: client.client_type,
+      company_name: client.company_name ?? '',
+      contact_person: client.contact_person,
+      phone_number: client.phone_number,
+      email: client.email ?? '',
+    })
+    setVesselForm(null)
+    setPortForm(null)
+    setVoyageForm(null)
+  }
+
   const closeForm = () => {
     setVesselForm(null)
     setPortForm(null)
     setVoyageForm(null)
+    setClientForm(null)
     setFormError('')
   }
 
@@ -356,6 +424,36 @@ export function FleetPage() {
     }
   }
 
+  const saveClient = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!clientForm) return
+    setSaving(true)
+    setFormError('')
+    try {
+      const body = {
+        client_type: clientForm.client_type,
+        company_name: clientForm.company_name.trim() || null,
+        contact_person: clientForm.contact_person.trim(),
+        phone_number: clientForm.phone_number.trim(),
+        email: clientForm.email.trim() || null,
+      }
+      if (clientForm.mode === 'create') {
+        await axios.post(`${API_BASE_URL}/master/clients`, body, { headers: token ? { Authorization: `Bearer ${token}` } : undefined })
+        setNotice('Client added to the directory.')
+      } else {
+        await axios.patch(`${API_BASE_URL}/master/clients/${clientForm.client_id}`, body, { headers: token ? { Authorization: `Bearer ${token}` } : undefined })
+        setNotice('Client details updated.')
+      }
+      setClientForm(null)
+      setClientsLoading(true)
+      await loadClients()
+    } catch (error) {
+      setFormError(axios.isAxiosError(error) ? error.response?.data?.error || 'Could not save client. Check the details and try again.' : 'Could not save client.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
   const formatDateTime = (iso: string) => {
     const d = new Date(iso)
     return isNaN(d.getTime()) ? iso : d.toLocaleString('en-PH', { dateStyle: 'short', timeStyle: 'short' })
@@ -377,20 +475,22 @@ export function FleetPage() {
       <header className="mb-6">
         <p className="text-sm font-semibold text-navy">ADMINISTRATION</p>
         <h2 className="mt-1 text-h1">Fleet Registry</h2>
-        <p className="mt-2 text-sm text-slate">Maintain vessels, ports, and schedules for branch operations.</p>
+        <p className="mt-2 text-sm text-slate">Maintain vessels, voyages, ports, and shipper/consignee clients for branch operations.</p>
       </header>
 
       {notice && <p className="mb-4 rounded-lg border border-success-bg/40 bg-success-bg/10 p-3 text-sm text-success-text" role="status">{notice}</p>}
 
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex rounded-xl bg-white p-1 shadow-sm" role="group" aria-label="Fleet registry sections">
+        <div className="inline-flex flex-wrap rounded-xl bg-white p-1 shadow-sm" role="group" aria-label="Fleet registry sections">
           <button type="button" aria-pressed={tab === 'vessels'} onClick={() => switchTab('vessels')} className={`min-h-11 rounded-lg px-4 text-sm font-semibold transition-colors ${tab === 'vessels' ? 'bg-navy text-white' : 'text-slate hover:bg-page'}`}>Vessels</button>
           <button type="button" aria-pressed={tab === 'voyages'} onClick={() => switchTab('voyages')} className={`min-h-11 rounded-lg px-4 text-sm font-semibold transition-colors ${tab === 'voyages' ? 'bg-navy text-white' : 'text-slate hover:bg-page'}`}>Voyages</button>
           <button type="button" aria-pressed={tab === 'ports'} onClick={() => switchTab('ports')} className={`min-h-11 rounded-lg px-4 text-sm font-semibold transition-colors ${tab === 'ports' ? 'bg-navy text-white' : 'text-slate hover:bg-page'}`}>Ports</button>
+          <button type="button" aria-pressed={tab === 'clients'} onClick={() => switchTab('clients')} className={`min-h-11 rounded-lg px-4 text-sm font-semibold transition-colors ${tab === 'clients' ? 'bg-navy text-white' : 'text-slate hover:bg-page'}`}>Clients</button>
         </div>
         {tab === 'vessels' && <Button type="button" size="sm" onClick={startCreateVessel}>Add vessel</Button>}
         {tab === 'voyages' && <Button type="button" size="sm" onClick={startCreateVoyage}>Schedule voyage</Button>}
         {tab === 'ports' && <Button type="button" size="sm" onClick={startCreatePort}>Add port</Button>}
+        {tab === 'clients' && <Button type="button" size="sm" onClick={startCreateClient}>Add client</Button>}
       </div>
 
       {formError && <p className="mb-4 rounded-lg border border-error/30 bg-error/5 p-3 text-sm text-error" role="alert">{formError}</p>}
@@ -486,6 +586,25 @@ export function FleetPage() {
         </form>
       )}
 
+      {clientForm && tab === 'clients' && (
+        <form onSubmit={saveClient} className="card-base mb-5 p-5 sm:p-6">
+          <div className="mb-5 flex items-center justify-between gap-3">
+            <h3 className="text-h2">{clientForm.mode === 'create' ? 'Add client' : `Edit client ${clientForm.company_name || clientForm.contact_person}`}</h3>
+            <Button type="button" variant="ghost" size="sm" onClick={closeForm}>Cancel</Button>
+          </div>
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <Select label="Client type" options={clientTypeOptions} value={clientForm.client_type} onChange={(e) => setClientForm({ ...clientForm, client_type: e.target.value as ClientRow['client_type'] })} required />
+            <TextInput label="Company name" value={clientForm.company_name} onChange={(e) => setClientForm({ ...clientForm, company_name: e.target.value })} placeholder="e.g. Luzon Freight Lines" maxLength={150} />
+            <TextInput label="Contact person" value={clientForm.contact_person} onChange={(e) => setClientForm({ ...clientForm, contact_person: e.target.value })} required maxLength={100} />
+            <TextInput label="Phone number" type="tel" value={clientForm.phone_number} onChange={(e) => setClientForm({ ...clientForm, phone_number: e.target.value })} required maxLength={20} />
+            <TextInput label="Email (optional)" type="email" value={clientForm.email} onChange={(e) => setClientForm({ ...clientForm, email: e.target.value })} maxLength={100} />
+          </div>
+          <div className="mt-5 flex justify-end">
+            <Button type="submit" loading={saving}>{clientForm.mode === 'create' ? 'Save client' : 'Save changes'}</Button>
+          </div>
+        </form>
+      )}
+
       {tab === 'vessels' && (
         <section className="card-base p-5 sm:p-6">
           <CardHeader icon="Ship" title="Vessels" className="px-0 pt-0 pb-5" />
@@ -568,6 +687,34 @@ export function FleetPage() {
                     <td data-label="Port" className="px-3 py-4 font-medium">{p.port_name}</td>
                     <td data-label="Location" className="px-3 py-4 text-xs text-slate">{p.city}, {p.province}</td>
                     <td data-label="Action" className="px-3 py-4 text-right"><Button variant="ghost" size="sm" aria-label={`Edit port ${p.port_code}`} onClick={() => startEditPort(p)}>Edit</Button></td>
+                  </tr>
+                ))}</tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
+      {tab === 'clients' && (
+        <section className="card-base p-5 sm:p-6">
+          <CardHeader icon="Users" title="Clients (Shippers & Consignees)" className="px-0 pt-0 pb-5" />
+          {clientsLoading ? <div className="h-36 animate-pulse rounded-lg bg-page" /> : clientsError ? (
+            <div className="rounded-lg border border-error/30 bg-error/5 p-4">
+              <p className="text-sm text-textPrimary">{clientsError}</p>
+              <Button type="button" variant="secondary" size="sm" className="mt-3" onClick={() => { setClientsLoading(true); setClientsError(''); void loadClients() }}>Retry</Button>
+            </div>
+          ) : clients.length === 0 ? (
+            <div className="rounded-lg bg-page p-5 text-sm text-slate">No clients registered yet. Add a shipper or consignee to enable waybill booking.</div>
+          ) : (
+            <div className="overflow-x-auto" role="region" aria-label="Client directory table" tabIndex={0}>
+              <table className="responsive-table w-full text-left text-sm md:min-w-[680px]">
+                <thead><tr className="border-b border-gold-line text-slate"><th scope="col" className="px-3 py-3">Company</th><th scope="col" className="px-3 py-3">Type</th><th scope="col" className="px-3 py-3">Contact</th><th scope="col" className="px-3 py-3">Phone</th><th scope="col" className="px-3 py-3 text-right">Action</th></tr></thead>
+                <tbody>{clients.map((c) => (
+                  <tr key={c.client_id} className="border-b border-gray-100 last:border-0">
+                    <td data-label="Company" className="px-3 py-4 font-semibold text-heading">{c.company_name || '—'}</td>
+                    <td data-label="Type" className="px-3 py-4"><StatusBadge variant="info" className="whitespace-nowrap">{c.client_type === 'BOTH' ? 'Shipper & Consignee' : c.client_type}</StatusBadge></td>
+                    <td data-label="Contact" className="px-3 py-4 text-textPrimary">{c.contact_person}</td>
+                    <td data-label="Phone" className="px-3 py-4 text-xs text-slate">{c.phone_number}</td>
+                    <td data-label="Action" className="px-3 py-4 text-right"><Button type="button" variant="ghost" size="sm" aria-label={`Edit client ${c.company_name || c.contact_person}`} onClick={() => startEditClient(c)}>Edit</Button></td>
                   </tr>
                 ))}</tbody>
               </table>

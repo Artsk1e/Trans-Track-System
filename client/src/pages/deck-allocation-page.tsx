@@ -5,10 +5,11 @@ import { AllocatedCargoTable, type AllocatedCargo } from '@/components/organisms
 import { CardHeader } from '@/components/molecules/card-header'
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
+import { Select } from '@/components/ui/select'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useAuth } from '@/contexts/auth-context'
+import { getFrontendRole, useAuth } from '@/contexts/auth-context'
 import axios from 'axios'
 import { fetchVoyages, formatDeparture, type VoyageRow } from '@/lib/voyages'
 
@@ -30,6 +31,9 @@ interface VoyageWaybill {
   client_name: string
   cargo_sqft: number | string
   status: string
+  payment_mode?: string
+  payment_status?: string
+  payment_status_code?: string
 }
 
 type VoyageStatus = 'SCHEDULED' | 'BOARDING' | 'DEPARTED' | 'ARRIVED'
@@ -89,6 +93,7 @@ export function DeckAllocationPage() {
   const [vessels, setVessels] = useState<VesselRow[]>([])
   const [voyages, setVoyages] = useState<VoyageRow[]>([])
   const [selectedVesselId, setSelectedVesselId] = useState('')
+  const [selectedVoyageId, setSelectedVoyageId] = useState('')
   const [allocations, setAllocations] = useState<AllocatedCargo[]>([])
   const [loading, setLoading] = useState(true)
   const [allocLoading, setAllocLoading] = useState(false)
@@ -139,17 +144,19 @@ export function DeckAllocationPage() {
 
   const selectedVessel = vessels.find((vessel) => String(vessel.vessel_id) === selectedVesselId)
   const vesselVoyages = voyages.filter((voyage) => voyage.vessel_name === selectedVessel?.vessel_name)
-  const selectedVoyage =
+  const defaultVoyage =
     vesselVoyages.find((voyage) =>
       ['SCHEDULED', 'BOARDING', 'DELAYED'].includes(normalizeStatus(voyage.voyage_status))
     ) ??
     [...vesselVoyages].reverse().find((voyage) =>
       ['DEPARTED', 'IN_TRANSIT', 'ARRIVED'].includes(normalizeStatus(voyage.voyage_status))
     )
+  const selectedVoyage =
+    vesselVoyages.find((voyage) => String(voyage.voyage_id) === selectedVoyageId) ?? defaultVoyage
   const selectedVoyageStatus = selectedVoyage ? normalizeStatus(selectedVoyage.voyage_status) : ''
   const voyageAllowsLoading = ['SCHEDULED', 'BOARDING', 'DELAYED'].includes(selectedVoyageStatus)
   const voyageIsLocked = Boolean(selectedVoyage && !voyageAllowsLoading)
-  const canManageVoyage = user?.role === 'ADMIN'
+  const canManageVoyage = user ? getFrontendRole(user.role) === 'ADMIN' : false
   const nextVoyageTransition = VOYAGE_TRANSITIONS[selectedVoyageStatus]
 
   useEffect(() => {
@@ -174,6 +181,9 @@ export function DeckAllocationPage() {
           clientName: waybill.client_name,
           spaceUsedSqft: Number(waybill.cargo_sqft) || 0,
           status: waybill.status,
+          paymentMode: waybill.payment_mode,
+          paymentStatus: waybill.payment_status,
+          paymentStatusCode: waybill.payment_status_code,
         })))
       } catch (err) {
         if (!controller.signal.aborted) {
@@ -188,10 +198,22 @@ export function DeckAllocationPage() {
     return () => controller.abort()
   }, [allocRefreshKey, selectedVoyage, token])
 
-  const isLoadable = (status?: string) =>
+  const isPrepaidUnpaid = (allocation: AllocatedCargo) =>
+    allocation.paymentMode === 'PREPAID' && allocation.paymentStatusCode !== 'PAID'
+
+  const isLoadable = (allocation: AllocatedCargo) =>
     voyageAllowsLoading &&
-    !!status &&
-    !['LOADED', 'IN_TRANSIT', 'DELIVERED'].includes(normalizeStatus(status))
+    !!allocation.status &&
+    !['LOADED', 'IN_TRANSIT', 'DELIVERED'].includes(normalizeStatus(allocation.status)) &&
+    !isPrepaidUnpaid(allocation)
+
+  const hasBlockedPrepaid = allocations.some(
+    (allocation) =>
+      voyageAllowsLoading &&
+      !!allocation.status &&
+      !['LOADED', 'IN_TRANSIT', 'DELIVERED'].includes(normalizeStatus(allocation.status)) &&
+      isPrepaidUnpaid(allocation)
+  )
 
   const handleAdvanceVoyage = async () => {
     if (!selectedVoyage || !token || !nextVoyageTransition) return
@@ -296,6 +318,7 @@ export function DeckAllocationPage() {
                   value={selectedVesselId}
                   onChange={(vesselId) => {
                     setSelectedVesselId(vesselId)
+                    setSelectedVoyageId('')
                     setStatusUpdateError('')
                     setStatusUpdateNotice('')
                   }}
@@ -305,6 +328,25 @@ export function DeckAllocationPage() {
                   disabled={loading || allocLoading}
                   className="w-full"
                 />
+                {vesselVoyages.length > 1 && (
+                  <div className="mt-3">
+                    <Select
+                      label="Select Voyage"
+                      id="deck-voyage-select"
+                      value={selectedVoyage ? String(selectedVoyage.voyage_id) : ''}
+                      onChange={(event) => {
+                        setSelectedVoyageId(event.target.value)
+                        setStatusUpdateError('')
+                        setStatusUpdateNotice('')
+                      }}
+                      options={vesselVoyages.map((voyage) => ({
+                        value: String(voyage.voyage_id),
+                        label: `${voyage.voyage_number} (${formatStatus(normalizeStatus(voyage.voyage_status))})`,
+                      }))}
+                      disabled={loading || allocLoading}
+                    />
+                  </div>
+                )}
                 {selectedVoyage && (
                   <p className="mt-3 text-xs text-textMuted">
                     {voyageAllowsLoading ? 'Next voyage: ' : 'Voyage: '}
@@ -474,6 +516,11 @@ export function DeckAllocationPage() {
                   {actionNotice}
                 </p>
               )}
+              {hasBlockedPrepaid && (
+                <p className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm text-heading" role="note">
+                  Prepaid cargo marked Unpaid/Partial cannot be selected for loading until settled on the Waybills page.
+                </p>
+              )}
               {allocError ? (
                 <div className="rounded-xl border border-error/30 bg-error/5 p-5" role="alert">
                   <p className="text-sm text-textPrimary">Could not load cargo allocations: {allocError}</p>
@@ -501,7 +548,7 @@ export function DeckAllocationPage() {
                           ? current.filter((id) => id !== waybillNo)
                           : [...current, waybillNo]
                       ),
-                    isSelectable: (allocation) => isLoadable(allocation.status),
+                    isSelectable: (allocation) => isLoadable(allocation),
                   } : undefined}
                 />
               )}
