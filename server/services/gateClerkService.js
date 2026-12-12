@@ -86,6 +86,23 @@ const GateClerkService = {
       throw Object.assign(new Error('Invalid status code'), { statusCode: 400 });
     }
 
+    if (statusCode === 'LOADED' || statusCode === 'DELIVERED') {
+      const payRes = await pool.query(
+        'SELECT payment_code FROM payment_statuses WHERE payment_id = $1',
+        [waybill.payment_status_id]
+      );
+      const paymentCode = payRes.rows[0]?.payment_code;
+      const isSettled = paymentCode === 'PAID';
+      const isAccount = waybill.payment_mode === 'ACCOUNT';
+
+      if (statusCode === 'LOADED' && waybill.payment_mode === 'PREPAID' && !isSettled) {
+        throw Object.assign(new Error('Prepaid waybills must be marked PAID before loading.'), { statusCode: 409 });
+      }
+      if (statusCode === 'DELIVERED' && !isSettled && !isAccount) {
+        throw Object.assign(new Error('Waybill must be marked PAID before delivery (unless on ACCOUNT terms).'), { statusCode: 409 });
+      }
+    }
+
     await waybill.transitionStatus(
       statusRes.rows[0].status_id, userId, null, `Status updated to ${statusCode}`
     );

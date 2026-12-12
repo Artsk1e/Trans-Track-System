@@ -6,11 +6,11 @@ const router = express.Router();
 
 // @route   GET /api/gate/waybills
 // @desc    Get waybills for gate processing (optional ?status= filter)
-// @access  GATE_CLERK, ADMIN
+// @access  ADMIN (GATE_CLERK kept as legacy alias)
 router.get(
   '/waybills',
   authenticateToken,
-  authorizeRoles('GATE_CLERK', 'ADMIN'),
+  authorizeRoles('ADMIN', 'GATE_CLERK'),
   async (req, res, next) => {
     try {
       const waybills = await GateClerkService.getWaybills(req.query.status);
@@ -23,21 +23,22 @@ router.get(
 
 // @route   POST /api/gate/check-in
 // @desc    Register a new truck arrival at the gate (single-entry constraint)
-// @access  GATE_CLERK, ADMIN
+// @access  ADMIN (GATE_CLERK kept as legacy alias)
 router.post(
   '/check-in',
   authenticateToken,
-  authorizeRoles('GATE_CLERK', 'ADMIN'),
+  authorizeRoles('ADMIN', 'GATE_CLERK'),
   async (req, res, next) => {
     try {
       const { waybill_id, driver_phone } = req.body;
       const gate_clerk_id = req.user.user_id;
 
-      if (!waybill_id || !driver_phone) {
-        return res.status(400).json({ success: false, error: 'Waybill ID and driver phone are required.' });
+      if (!waybill_id) {
+        return res.status(400).json({ success: false, error: 'Waybill ID is required.' });
       }
 
-      const arrival = await GateClerkService.checkInTruck(waybill_id, gate_clerk_id, driver_phone);
+      const normalizedPhone = typeof driver_phone === 'string' && driver_phone.trim() ? driver_phone.trim() : 'N/A';
+      const arrival = await GateClerkService.checkInTruck(waybill_id, gate_clerk_id, normalizedPhone);
       res.status(201).json({ success: true, message: 'Truck checked in successfully', data: arrival });
     } catch (err) {
       if (err.code === '23505') {
@@ -54,11 +55,11 @@ router.post(
 
 // @route   PATCH /api/gate/waybills/:id/status
 // @desc    Update a waybill status
-// @access  GATE_CLERK, ADMIN
+// @access  ADMIN (GATE_CLERK kept as legacy alias)
 router.patch(
   '/waybills/:id/status',
   authenticateToken,
-  authorizeRoles('GATE_CLERK', 'ADMIN'),
+  authorizeRoles('ADMIN', 'GATE_CLERK'),
   async (req, res, next) => {
     try {
       const { status } = req.body;
@@ -78,11 +79,11 @@ router.patch(
 
 // @route   PATCH /api/gate/waybills/:id/payment
 // @desc    Update waybill payment status
-// @access  GATE_CLERK, ADMIN
+// @access  ADMIN (GATE_CLERK kept as legacy alias)
 router.patch(
   '/waybills/:id/payment',
   authenticateToken,
-  authorizeRoles('GATE_CLERK', 'ADMIN'),
+  authorizeRoles('ADMIN', 'GATE_CLERK'),
   async (req, res, next) => {
     try {
       const { payment_status } = req.body;
