@@ -18,7 +18,7 @@ test.describe('Auto-Deduction Engine Tests', () => {
     try {
       const response = await axios.post(`${API_BASE}/auth/login`, {
         username: 'clerk',
-        password: 'Tt-UbS7w8E7_tGi'
+        password: process.env.E2E_CLERK_PASSWORD ?? ''
       })
       if (response.data.success) {
         accessToken = response.data.token

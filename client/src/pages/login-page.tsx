@@ -20,15 +20,30 @@ export function LoginPage() {
 
   if (user) return <Navigate to={HOME_BY_ROLE[getFrontendRole(user.role)]} replace />
 
-  // Quick fill: populates the username & password fields with authorized
-  // seeded test credentials so the user can review and press Sign In manually.
-  const QUICK_ACCOUNTS = {
-    exec: { username: 'exec', password: 'Tt-Xe9k2mQp4Rw7' },
-    admin: { username: 'admin', password: 'Tt-bNqaT3Q85mwU' },
-  } as const
+  // Quick fill (DEV ONLY): populates the username & password fields from gitignored
+  // client/.env.local so the user can review and press Sign In manually.
+  // Stripped completely from production builds by Vite (import.meta.env.DEV === false).
+  const quickAccounts = import.meta.env.DEV
+    ? {
+        exec: {
+          username: (import.meta.env.VITE_DEV_EXEC_USERNAME as string | undefined) ?? '',
+          password: (import.meta.env.VITE_DEV_EXEC_PASSWORD as string | undefined) ?? '',
+        },
+        admin: {
+          username: (import.meta.env.VITE_DEV_ADMIN_USERNAME as string | undefined) ?? '',
+          password: (import.meta.env.VITE_DEV_ADMIN_PASSWORD as string | undefined) ?? '',
+        },
+      }
+    : null
+  const hasQuickFill = Boolean(
+    quickAccounts &&
+      ((quickAccounts.exec.username && quickAccounts.exec.password) ||
+        (quickAccounts.admin.username && quickAccounts.admin.password))
+  )
 
-  const handleQuickFill = (key: keyof typeof QUICK_ACCOUNTS) => {
-    const account = QUICK_ACCOUNTS[key]
+  const handleQuickFill = (key: 'exec' | 'admin') => {
+    const account = quickAccounts?.[key]
+    if (!account) return
     setError('')
     setUsername(account.username)
     setPassword(account.password)
@@ -127,37 +142,41 @@ export function LoginPage() {
           </Button>
 
           <div className="mt-6 border-t border-white/10 pt-6">
-            <p className="mb-3 text-center text-xs font-semibold uppercase tracking-[0.18em] text-white/40">
-              Quick fill credentials (temporary)
-            </p>
-            <div className="grid grid-cols-2 gap-3">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={loading}
-                onClick={() => handleQuickFill('exec')}
-                className="border-white/15 bg-white/5 text-xs text-white hover:border-white/25 hover:bg-white/15"
-              >
-                Executive
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={loading}
-                onClick={() => handleQuickFill('admin')}
-                className="border-white/15 bg-white/5 text-xs text-white hover:border-white/25 hover:bg-white/15"
-              >
-                Admin
-              </Button>
-            </div>
+            {hasQuickFill && (
+              <>
+                <p className="mb-3 text-center text-xs font-semibold uppercase tracking-[0.18em] text-white/40">
+                  Quick fill credentials (dev only)
+                </p>
+                <div className="mb-3 grid grid-cols-2 gap-3">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={loading}
+                    onClick={() => handleQuickFill('exec')}
+                    className="border-white/15 bg-white/5 text-xs text-white hover:border-white/25 hover:bg-white/15"
+                  >
+                    Executive
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={loading}
+                    onClick={() => handleQuickFill('admin')}
+                    className="border-white/15 bg-white/5 text-xs text-white hover:border-white/25 hover:bg-white/15"
+                  >
+                    Admin
+                  </Button>
+                </div>
+              </>
+            )}
             <Button
               type="button"
               variant="outline"
               size="sm"
               onClick={() => navigate('/track')}
-              className="mt-3 w-full border-white/15 bg-white/5 text-white hover:border-white/25 hover:bg-white/15"
+              className="w-full border-white/15 bg-white/5 text-white hover:border-white/25 hover:bg-white/15"
             >
               Track your shipment as a client
             </Button>

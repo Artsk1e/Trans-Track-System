@@ -7,8 +7,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { useEffect, useState } from 'react'
 import { fetchPublicVoyages, toSchedules, type VesselSchedule } from '@/lib/voyages'
 import axios from 'axios'
-
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api'
+import { api } from '@/lib/api'
 
 interface TrackingStatusEvent {
   status: string
@@ -120,8 +119,8 @@ export function TrackPage() {
     setTrackResult(null)
 
     try {
-      const response = await axios.get<{ success: boolean; data?: PublicTrackingResult }>(
-        `${API_BASE_URL}/public/waybills/${encodeURIComponent(query)}`
+      const response = await api.get<{ success: boolean; data?: PublicTrackingResult }>(
+        `/public/waybills/${encodeURIComponent(query)}`
       )
       const data = response.data?.data
       if (!response.data?.success || !data || !Array.isArray(data.status_history)) {
@@ -232,7 +231,9 @@ export function TrackPage() {
 
         <dl className="mb-5 grid grid-cols-1 gap-x-4 gap-y-2 text-sm sm:grid-cols-2">
           <div><dt className="text-xs text-textMuted">Waybill</dt><dd className="font-semibold text-heading">{trackResult?.waybill_number}</dd></div>
-          <div><dt className="text-xs text-textMuted">Shipper</dt><dd className="font-medium text-heading">{trackResult?.client_name || '—'}</dd></div>
+          {trackResult?.client_name && (
+            <div><dt className="text-xs text-textMuted">Shipper</dt><dd className="font-medium text-heading">{trackResult.client_name}</dd></div>
+          )}
           <div><dt className="text-xs text-textMuted">Voyage &amp; Vessel</dt><dd className="font-medium text-heading">{trackResult?.voyage_number} · {trackResult?.vessel_name}</dd></div>
           <div><dt className="text-xs text-textMuted">Route</dt><dd className="font-medium text-heading">{trackResult?.origin_port} → {trackResult?.destination_port}</dd></div>
           <div><dt className="text-xs text-textMuted">Departure (ETD)</dt><dd className="font-medium text-heading">{formatDateTime(trackResult?.etd ?? null)}</dd></div>
@@ -281,7 +282,7 @@ export function TrackPage() {
 
         <AuthCard
           title="Track Your Shipment"
-          subtitle="Enter the Waybill Number from your shipping receipt (e.g. WB-2026-000001)"
+          subtitle="Enter the Waybill Number from your shipping receipt (e.g. 2613678)"
           titleIcon="Ship"
         >
           <TrackForm

@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import axios from 'axios'
+import { api } from '@/lib/api'
 import { AppShell } from '@/layouts/app-shell'
 import { useAuth, getFrontendRole } from '@/contexts/auth-context'
 import { Button } from '@/components/ui/button'
@@ -12,8 +12,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api'
 
 interface OperationalAlert {
   id: string
@@ -46,16 +44,16 @@ export function AppPage({ children }: { children: ReactNode }) {
       try {
         if (role === 'ADMIN') {
           const [voyagesRes, vesselsRes, waybillsRes] = await Promise.all([
-            axios.get<{ data?: Array<{ voyage_id: number; voyage_number: string; vessel_name: string; voyage_status: string; remaining_sqft: number | string }> }>(`${API_BASE_URL}/master/voyages`, config),
-            axios.get<{ data?: Array<{ vessel_name: string; total_deck_sqft: number | string }> }>(`${API_BASE_URL}/master/vessels`, config),
-            axios.get<{ data?: Array<{ waybill_id: string; payment_mode: string; payment_status_code: string; current_status: string }> }>(`${API_BASE_URL}/gate/waybills`, config),
+            api.get<{ data?: Array<{ voyage_id: number; vessel_id: number; voyage_number: string; vessel_name: string; voyage_status: string; remaining_sqft: number | string }> }>('/master/voyages', config),
+            api.get<{ data?: Array<{ vessel_id: number; vessel_name: string; total_deck_sqft: number | string }> }>('/master/vessels', config),
+            api.get<{ data?: Array<{ waybill_id: string; payment_mode: string; payment_status_code: string; current_status: string }> }>('/gate/waybills', config),
           ])
           const vesselArea = new Map(
-            (vesselsRes.data?.data ?? []).map((v) => [v.vessel_name, Number(v.total_deck_sqft) || 0])
+            (vesselsRes.data?.data ?? []).map((v) => [v.vessel_id, Number(v.total_deck_sqft) || 0])
           )
           for (const v of voyagesRes.data?.data ?? []) {
             if (!['SCHEDULED', 'BOARDING'].includes(v.voyage_status)) continue
-            const total = vesselArea.get(v.vessel_name) ?? 0
+            const total = vesselArea.get(v.vessel_id) ?? 0
             const remaining = Number(v.remaining_sqft) || 0
             const usedPct = total > 0 ? Math.round(((total - remaining) / total) * 100) : 0
             if (usedPct >= 90) {
@@ -84,7 +82,7 @@ export function AppPage({ children }: { children: ReactNode }) {
             })
           }
         } else {
-          const summaryRes = await axios.get<{ data?: Array<{ voyage_id: number; voyage_number: string; unpaid_waybills: number | string }> }>(`${API_BASE_URL}/executive/summary`, config)
+          const summaryRes = await api.get<{ data?: Array<{ voyage_id: number; voyage_number: string; unpaid_waybills: number | string }> }>('/executive/summary', config)
           const unpaidTotal = (summaryRes.data?.data ?? []).reduce((sum, row) => sum + (Number(row.unpaid_waybills) || 0), 0)
           if (unpaidTotal > 0) {
             next.push({

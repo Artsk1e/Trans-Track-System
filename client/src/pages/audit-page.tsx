@@ -5,9 +5,8 @@ import { Select } from '@/components/ui/select'
 import { TextInput } from '@/components/ui/text-input'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
-import { useAuth } from '@/contexts/auth-context'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import axios from 'axios'
+import { api } from '@/lib/api'
 import { cn } from '@/lib/utils'
 
 interface AuditLog {
@@ -21,7 +20,6 @@ interface AuditLog {
   new_data: unknown
 }
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api'
 const sensitiveField = /^(password_hash|public_tracking_code)$/i
 
 // Raw trigger rows become the business events the branch office talks about.
@@ -120,7 +118,6 @@ function changeSummary(log: AuditLog): string {
 }
 
 export function AuditPage() {
-  const { token } = useAuth()
   const [logs, setLogs] = useState<AuditLog[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -129,12 +126,11 @@ export function AuditPage() {
   const [detailLog, setDetailLog] = useState<AuditLog | null>(null)
 
   const loadLogs = useCallback(async () => {
+    setError('')
     const query = new URLSearchParams({ limit: '50' })
     if (tableFilter) query.set('table', tableFilter)
     try {
-      const response = await axios.get(`${API_BASE_URL}/admin/audit-logs?${query}`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-      })
+      const response = await api.get(`/admin/audit-logs?${query}`)
       setLogs(Array.isArray(response.data?.data) ? response.data.data : [])
       setDetailLog(null)
     } catch {
@@ -142,7 +138,7 @@ export function AuditPage() {
     } finally {
       setLoading(false)
     }
-  }, [tableFilter, token])
+  }, [tableFilter])
 
   useEffect(() => {
     void loadLogs()

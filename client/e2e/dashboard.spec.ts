@@ -14,7 +14,7 @@ test.describe('Dashboard Page - /dashboard', () => {
     // Login as EXECUTIVE
     await page.goto('/login')
     await page.fill('input[name="username"], #username', 'exec')
-    await page.fill('input[name="password"], #password', 'Tt-Xe9k2mQp4Rw7')
+    await page.fill('input[name="password"], #password', process.env.E2E_EXEC_PASSWORD ?? '')
     await page.click('button[type="submit"]')
     await page.waitForURL('/dashboard')
   })

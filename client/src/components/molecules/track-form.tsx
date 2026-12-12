@@ -27,7 +27,7 @@ export const TrackForm = forwardRef<HTMLFormElement, TrackFormProps>(
             value={value}
             onChange={(e) => onChange(e.target.value)}
             aria-label="Waybill number"
-            placeholder="Enter Waybill Number (e.g. WB-2026-000001)"
+            placeholder="Enter Waybill Number (e.g. 2613678)"
             error={error}
             disabled={loading}
             className="w-full"

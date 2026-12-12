@@ -22,9 +22,9 @@ interface TestUser {
 }
 
 const testUsers: TestUser[] = [
-  { username: 'clerk', password: 'Tt-UbS7w8E7_tGi', role: 'GATE_CLERK', outputPath: 'waybill-user.json' },
-  { username: 'clerk', password: 'Tt-UbS7w8E7_tGi', role: 'GATE_CLERK', outputPath: 'staff-user.json' },
-  { username: 'exec', password: 'Tt-Xe9k2mQp4Rw7', role: 'EXECUTIVE', outputPath: 'dashboard-user.json' },
+  { username: 'clerk', password: process.env.E2E_CLERK_PASSWORD ?? '', role: 'GATE_CLERK', outputPath: 'waybill-user.json' },
+  { username: 'clerk', password: process.env.E2E_CLERK_PASSWORD ?? '', role: 'GATE_CLERK', outputPath: 'staff-user.json' },
+  { username: 'exec', password: process.env.E2E_EXEC_PASSWORD ?? '', role: 'EXECUTIVE', outputPath: 'dashboard-user.json' },
 ]
 
 async function loginAndSaveStorage(browser: Browser, user: TestUser): Promise<Page> {

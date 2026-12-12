@@ -3,9 +3,10 @@ import { CardHeader } from '@/components/molecules/card-header'
 import { Button } from '@/components/ui/button'
 import { Select } from '@/components/ui/select'
 import { TextInput } from '@/components/ui/text-input'
-import { getFrontendRole, useAuth } from '@/contexts/auth-context'
+import { getFrontendRole } from '@/contexts/auth-context'
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import axios from 'axios'
+import { api } from '@/lib/api'
 
 interface StaffUser {
   user_id: number | string
@@ -15,7 +16,6 @@ interface StaffUser {
   role: 'GATE_CLERK' | 'EXECUTIVE' | 'ADMIN'
 }
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api'
 const roles = [
   { value: 'ADMIN', label: 'Admin (Operations & System)' },
   { value: 'EXECUTIVE', label: 'Executive (Read-only)' },
@@ -27,7 +27,6 @@ const roleNames: Record<StaffUser['role'], string> = {
 }
 
 export function UsersPage() {
-  const { token } = useAuth()
   const [users, setUsers] = useState<StaffUser[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
@@ -40,14 +39,14 @@ export function UsersPage() {
 
   const loadUsers = useCallback(async () => {
     try {
-      const response = await axios.get(`${API_BASE_URL}/admin/users`, { headers: token ? { Authorization: `Bearer ${token}` } : undefined })
+      const response = await api.get('/admin/users')
       setUsers(Array.isArray(response.data?.data) ? response.data.data : [])
     } catch {
       setLoadError('Could not load staff accounts. Try again.')
     } finally {
       setLoading(false)
     }
-  }, [token])
+  }, [])
 
   useEffect(() => {
     void loadUsers()
@@ -64,13 +63,13 @@ export function UsersPage() {
     setFormError('')
     setNotice('')
     try {
-      await axios.post(`${API_BASE_URL}/auth/register`, {
+      await api.post('/auth/register', {
         username: form.username.trim(),
         password: form.password,
         first_name: form.first_name.trim(),
         last_name: form.last_name.trim(),
         role: form.role,
-      }, { headers: token ? { Authorization: `Bearer ${token}` } : undefined })
+      })
       setNotice('Account created. The staff list has been refreshed.')
       setShowForm(false)
       setForm({ username: '', password: '', first_name: '', last_name: '', role: 'ADMIN' })
@@ -117,7 +116,7 @@ export function UsersPage() {
             <h3 className="mb-4 text-h3">Create staff account</h3>
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <TextInput label="Username" value={form.username} onChange={(event) => setForm({ ...form, username: event.target.value })} required autoComplete="username" maxLength={50} />
-              <TextInput label="Password" type="password" value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} required autoComplete="new-password" />
+              <TextInput label="Password" type="password" value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} required minLength={10} autoComplete="new-password" />
               <TextInput label="First name" value={form.first_name} onChange={(event) => setForm({ ...form, first_name: event.target.value })} required maxLength={100} />
               <TextInput label="Last name" value={form.last_name} onChange={(event) => setForm({ ...form, last_name: event.target.value })} required maxLength={100} />
               <Select label="Role" options={roles} value={form.role} onChange={(event) => setForm({ ...form, role: event.target.value })} required />

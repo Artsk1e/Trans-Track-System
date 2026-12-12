@@ -14,7 +14,7 @@ test.describe('Waybills Page - /waybills', () => {
     // Login as GATE_CLERK
     await page.goto('/login')
     await page.fill('input[name="username"], #username', 'clerk')
-    await page.fill('input[name="password"], #password', 'Tt-UbS7w8E7_tGi')
+    await page.fill('input[name="password"], #password', process.env.E2E_CLERK_PASSWORD ?? '')
     await page.click('button[type="submit"]')
     await page.waitForURL('/waybills')
   })

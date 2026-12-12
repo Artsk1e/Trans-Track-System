@@ -11,9 +11,9 @@ import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { getFrontendRole, useAuth } from '@/contexts/auth-context'
 import axios from 'axios'
+import { api } from '@/lib/api'
 import { fetchVoyages, formatDeparture, type VoyageRow } from '@/lib/voyages'
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api'
 // Per-vessel photos are not available yet; reuse the shared ship backdrop.
 const VESSEL_IMAGE = '/assets/icons/boatbg1.png'
 
@@ -119,7 +119,7 @@ export function DeckAllocationPage() {
     try {
       const config = { headers: { Authorization: `Bearer ${token}` } }
       const [vesselsRes, voyageRows] = await Promise.all([
-        axios.get<{ data: VesselRow[] }>(`${API_BASE_URL}/master/vessels`, config),
+        api.get<{ data: VesselRow[] }>('/master/vessels', config),
         fetchVoyages(token),
       ])
       const vesselRows = vesselsRes.data?.data ?? []
@@ -172,8 +172,8 @@ export function DeckAllocationPage() {
       setAllocLoading(true)
       setAllocError('')
       try {
-        const response = await axios.get<{ data: VoyageWaybill[] }>(
-          `${API_BASE_URL}/operations/voyages/${selectedVoyage.voyage_id}/waybills`,
+        const response = await api.get<{ data: VoyageWaybill[] }>(
+          `/operations/voyages/${selectedVoyage.voyage_id}/waybills`,
           { headers: { Authorization: `Bearer ${token}` }, signal: controller.signal }
         )
         setAllocations((response.data?.data ?? []).map((waybill) => ({
@@ -222,11 +222,11 @@ export function DeckAllocationPage() {
     setStatusUpdateError('')
     setStatusUpdateNotice('')
     try {
-      const response = await axios.patch<{
+      const response = await api.patch<{
         success: boolean
         data?: { voyage_status?: string }
       }>(
-        `${API_BASE_URL}/master/voyages/${selectedVoyage.voyage_id}`,
+        `/master/voyages/${selectedVoyage.voyage_id}`,
         { voyage_status: nextVoyageTransition.next },
         { headers: { Authorization: `Bearer ${token}` } }
       )
@@ -257,8 +257,8 @@ export function DeckAllocationPage() {
     setActionError('')
     setActionNotice('')
     try {
-      const response = await axios.post<{ success: boolean; data?: { loaded_count: number } }>(
-        `${API_BASE_URL}/operations/voyages/${selectedVoyage.voyage_id}/load`,
+      const response = await api.post<{ success: boolean; data?: { loaded_count: number } }>(
+        `/operations/voyages/${selectedVoyage.voyage_id}/load`,
         { waybill_ids: selectedWaybills },
         { headers: { Authorization: `Bearer ${token}` } }
       )

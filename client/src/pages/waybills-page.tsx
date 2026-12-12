@@ -19,9 +19,9 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '@/contexts/auth-context'
 import axios from 'axios'
+import { api } from '@/lib/api'
 
 const PAGE_SIZE = 5
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api'
 
 const statusOptions = [
   { value: 'all', label: 'All Status' },
@@ -236,8 +236,8 @@ export function WaybillsPage() {
 
       try {
         const suffix = query.toString()
-        const response = await axios.get<{ data: GateWaybill[] }>(
-          `${API_BASE_URL}/gate/waybills${suffix ? `?${suffix}` : ''}`,
+        const response = await api.get<{ data: GateWaybill[] }>(
+          `/gate/waybills${suffix ? `?${suffix}` : ''}`,
           {
             headers: { Authorization: `Bearer ${token}` },
             signal: controller.signal,
@@ -286,8 +286,8 @@ export function WaybillsPage() {
     const controller = new AbortController()
     const loadClients = async () => {
       try {
-        const response = await axios.get<{ data: BookingClient[] }>(
-          `${API_BASE_URL}/master/clients`,
+        const response = await api.get<{ data: BookingClient[] }>(
+          '/master/clients',
           { headers: { Authorization: `Bearer ${token}` }, signal: controller.signal }
         )
         if (Array.isArray(response.data?.data)) setBookingClients(response.data.data)
@@ -317,8 +317,8 @@ export function WaybillsPage() {
           headers: { Authorization: `Bearer ${token}` },
           signal: controller.signal,
         }
-        const voyagesResponse = await axios.get<{ data: BookingVoyage[] }>(
-          `${API_BASE_URL}/master/voyages`,
+        const voyagesResponse = await api.get<{ data: BookingVoyage[] }>(
+          '/master/voyages',
           config
         )
         if (!Array.isArray(voyagesResponse.data?.data)) {
@@ -538,14 +538,14 @@ export function WaybillsPage() {
     setCreationError('')
     setNotice('')
     try {
-      const response = await axios.post<{
+      const response = await api.post<{
         success: boolean
         data?: {
           waybill_id: string
           public_tracking_code: string
           remaining_sqft: number | string
         }
-      }>(`${API_BASE_URL}/waybills`, {
+      }>('/waybills', {
         voyage_id: Number(form.voyageId),
         shipper_id: Number(form.shipperId),
         consignee_id: Number(form.consigneeId),
@@ -597,10 +597,10 @@ export function WaybillsPage() {
     setCheckingIn(true)
     setCheckInError('')
     try {
-      const response = await axios.post<{
+      const response = await api.post<{
         success: boolean
         data?: { waybill_id: string }
-      }>(`${API_BASE_URL}/gate/check-in`, {
+      }>('/gate/check-in', {
         waybill_id: selected.waybill_id,
       }, {
         headers: { Authorization: `Bearer ${token}` },
@@ -631,8 +631,8 @@ export function WaybillsPage() {
     setPaymentUpdating(true)
     setPaymentError('')
     try {
-      const response = await axios.patch<{ success: boolean }>(
-        `${API_BASE_URL}/gate/waybills/${encodeURIComponent(selected.waybill_id)}/payment`,
+      const response = await api.patch<{ success: boolean }>(
+        `/gate/waybills/${encodeURIComponent(selected.waybill_id)}/payment`,
         { payment_status: newPaymentStatus },
         { headers: { Authorization: `Bearer ${token}` } }
       )
@@ -676,8 +676,8 @@ export function WaybillsPage() {
     setStatusUpdating(true)
     setStatusError('')
     try {
-      const response = await axios.patch<{ success: boolean }>(
-        `${API_BASE_URL}/gate/waybills/${encodeURIComponent(selected.waybill_id)}/status`,
+      const response = await api.patch<{ success: boolean }>(
+        `/gate/waybills/${encodeURIComponent(selected.waybill_id)}/status`,
         { status: next.code },
         { headers: { Authorization: `Bearer ${token}` } }
       )
@@ -708,8 +708,8 @@ export function WaybillsPage() {
     setCancelling(true)
     setStatusError('')
     try {
-      const response = await axios.post<{ success: boolean }>(
-        `${API_BASE_URL}/waybills/${encodeURIComponent(selected.waybill_id)}/cancel`,
+      const response = await api.post<{ success: boolean }>(
+        `/waybills/${encodeURIComponent(selected.waybill_id)}/cancel`,
         {},
         { headers: { Authorization: `Bearer ${token}` } }
       )

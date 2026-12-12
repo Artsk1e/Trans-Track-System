@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useCallback, useEffect, useMemo } from 'react'
 import axios from 'axios'
+import { api, TOKEN_KEY } from '@/lib/api'
 import type { User, AuthContextType, FrontendRole } from '@/types/auth'
 
 interface LoginResponse {
@@ -9,7 +10,6 @@ interface LoginResponse {
   user: User
 }
 
-const TOKEN_KEY = 'auth_token'
 const USER_KEY = 'auth_user'
 
 const AuthContext = createContext<AuthContextType | null>(null)
@@ -42,8 +42,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const loading = false
 
   const login = useCallback(async (username: string, password: string) => {
-    const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api'
-    const response = await axios.post<LoginResponse>(`${API_BASE_URL}/auth/login`, {
+    const response = await api.post<LoginResponse>('/auth/login', {
       username,
       password
     })
@@ -70,7 +69,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // Expired or revoked tokens must not leave the UI in a half-signed-in state:
   // clear the session and send the user to the login page on any non-login 401.
   useEffect(() => {
-    const interceptorId = axios.interceptors.response.use(
+    const interceptorId = api.interceptors.response.use(
       (response) => response,
       (error: unknown) => {
         const isAuthError = axios.isAxiosError(error) && error.response?.status === 401
@@ -87,7 +86,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return Promise.reject(error)
       }
     )
-    return () => axios.interceptors.response.eject(interceptorId)
+    return () => api.interceptors.response.eject(interceptorId)
   }, [])
 
   const value = useMemo(() => ({

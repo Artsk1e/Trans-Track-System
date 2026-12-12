@@ -8,6 +8,7 @@ import { useAuth } from '@/contexts/auth-context'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import axios from 'axios'
+import { api } from '@/lib/api'
 
 interface Vessel {
   vessel_id: number
@@ -89,8 +90,6 @@ type VoyageForm =
       voyage_status: Voyage['voyage_status']
     }
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api'
-
 const numberValue = (value: number | string | null | undefined) => {
   const number = Number(value)
   return Number.isFinite(number) ? number : 0
@@ -155,7 +154,7 @@ export function FleetPage() {
 
   const loadVessels = useCallback(async () => {
     try {
-      const response = await axios.get(`${API_BASE_URL}/master/vessels`, { headers: token ? { Authorization: `Bearer ${token}` } : undefined })
+      const response = await api.get('/master/vessels', { headers: token ? { Authorization: `Bearer ${token}` } : undefined })
       setVessels(Array.isArray(response.data?.data) ? response.data.data : [])
     } catch {
       setVesselsError('Could not load vessel data. Try again.')
@@ -166,7 +165,7 @@ export function FleetPage() {
 
   const loadPorts = useCallback(async () => {
     try {
-      const response = await axios.get(`${API_BASE_URL}/master/ports`, { headers: token ? { Authorization: `Bearer ${token}` } : undefined })
+      const response = await api.get('/master/ports', { headers: token ? { Authorization: `Bearer ${token}` } : undefined })
       setPorts(Array.isArray(response.data?.data) ? response.data.data : [])
     } catch {
       setPortsError('Could not load port data. Try again.')
@@ -177,7 +176,7 @@ export function FleetPage() {
 
   const loadVoyages = useCallback(async () => {
     try {
-      const response = await axios.get(`${API_BASE_URL}/master/voyages`, { headers: token ? { Authorization: `Bearer ${token}` } : undefined })
+      const response = await api.get('/master/voyages', { headers: token ? { Authorization: `Bearer ${token}` } : undefined })
       setVoyages(Array.isArray(response.data?.data) ? response.data.data : [])
     } catch {
       setVoyagesError('Could not load voyage schedule. Try again.')
@@ -188,7 +187,7 @@ export function FleetPage() {
 
   const loadClients = useCallback(async () => {
     try {
-      const response = await axios.get(`${API_BASE_URL}/master/clients`, { headers: token ? { Authorization: `Bearer ${token}` } : undefined })
+      const response = await api.get('/master/clients', { headers: token ? { Authorization: `Bearer ${token}` } : undefined })
       setClients(Array.isArray(response.data?.data) ? response.data.data : [])
     } catch {
       setClientsError('Could not load client directory. Try again.')
@@ -329,7 +328,7 @@ export function FleetPage() {
     setFormError('')
     try {
       if (vesselForm.mode === 'create') {
-        await axios.post(`${API_BASE_URL}/master/vessels`, {
+        await api.post('/master/vessels', {
           vessel_name: vesselForm.vessel_name.trim(),
           vessel_type: vesselForm.vessel_type,
           total_deck_sqft: Number(vesselForm.total_deck_sqft),
@@ -338,7 +337,7 @@ export function FleetPage() {
         }, { headers: token ? { Authorization: `Bearer ${token}` } : undefined })
         setNotice('Vessel added to the registry.')
       } else {
-        await axios.patch(`${API_BASE_URL}/master/vessels/${vesselForm.vessel_id}`, {
+        await api.patch(`/master/vessels/${vesselForm.vessel_id}`, {
           status: vesselForm.status,
           is_active: vesselForm.is_active,
         }, { headers: token ? { Authorization: `Bearer ${token}` } : undefined })
@@ -367,10 +366,10 @@ export function FleetPage() {
         province: portForm.province.trim(),
       }
       if (portForm.mode === 'create') {
-        await axios.post(`${API_BASE_URL}/master/ports`, body, { headers: token ? { Authorization: `Bearer ${token}` } : undefined })
+        await api.post('/master/ports', body, { headers: token ? { Authorization: `Bearer ${token}` } : undefined })
         setNotice('Port added to the registry.')
       } else {
-        await axios.patch(`${API_BASE_URL}/master/ports/${portForm.port_id}`, body, { headers: token ? { Authorization: `Bearer ${token}` } : undefined })
+        await api.patch(`/master/ports/${portForm.port_id}`, body, { headers: token ? { Authorization: `Bearer ${token}` } : undefined })
         setNotice('Port details updated.')
       }
       setPortForm(null)
@@ -399,7 +398,7 @@ export function FleetPage() {
           throw new Error(`Vessel already has an ongoing voyage (${ongoing.voyage_number} - ${ongoing.voyage_status}).`)
         }
 
-        await axios.post(`${API_BASE_URL}/master/voyages`, {
+        await api.post('/master/voyages', {
           vessel_id: Number(voyageForm.vessel_id),
           origin_port_id: Number(voyageForm.origin_port_id),
           destination_port_id: Number(voyageForm.destination_port_id),
@@ -409,7 +408,7 @@ export function FleetPage() {
         }, { headers: token ? { Authorization: `Bearer ${token}` } : undefined })
         setNotice('New voyage scheduled successfully at full vessel capacity.')
       } else {
-        await axios.patch(`${API_BASE_URL}/master/voyages/${voyageForm.voyage_id}`, {
+        await api.patch(`/master/voyages/${voyageForm.voyage_id}`, {
           voyage_status: voyageForm.voyage_status,
         }, { headers: token ? { Authorization: `Bearer ${token}` } : undefined })
         setNotice('Voyage status updated.')
@@ -438,10 +437,10 @@ export function FleetPage() {
         email: clientForm.email.trim() || null,
       }
       if (clientForm.mode === 'create') {
-        await axios.post(`${API_BASE_URL}/master/clients`, body, { headers: token ? { Authorization: `Bearer ${token}` } : undefined })
+        await api.post('/master/clients', body, { headers: token ? { Authorization: `Bearer ${token}` } : undefined })
         setNotice('Client added to the directory.')
       } else {
-        await axios.patch(`${API_BASE_URL}/master/clients/${clientForm.client_id}`, body, { headers: token ? { Authorization: `Bearer ${token}` } : undefined })
+        await api.patch(`/master/clients/${clientForm.client_id}`, body, { headers: token ? { Authorization: `Bearer ${token}` } : undefined })
         setNotice('Client details updated.')
       }
       setClientForm(null)

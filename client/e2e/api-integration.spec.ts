@@ -17,7 +17,7 @@ test.describe('API Integration Tests', () => {
     try {
       const response = await axios.post(`${API_BASE}/auth/login`, {
         username: 'exec',
-        password: 'Tt-Xe9k2mQp4Rw7'
+        password: process.env.E2E_EXEC_PASSWORD ?? ''
       })
       if (response.data.success) {
         accessToken = response.data.token
@@ -30,7 +30,7 @@ test.describe('API Integration Tests', () => {
   test('1. POST /api/auth/login -> should return user with role', async () => {
     const response = await axios.post(`${API_BASE}/auth/login`, {
       username: 'exec',
-      password: 'Tt-Xe9k2mQp4Rw7'
+      password: process.env.E2E_EXEC_PASSWORD ?? ''
     })
     
     expect(response.status).toBe(200)
@@ -51,8 +51,8 @@ test.describe('API Integration Tests', () => {
     expect(Array.isArray(response.data.data)).toBe(true)
   })
 
-  test('3. GET /api/executive/metrics or /api/executive/summary -> EXEC access', async () => {
-    const response = await axios.get(`${API_BASE}/executive/metrics`, {
+  test('3. GET /api/executive/summary -> EXEC access', async () => {
+    const response = await axios.get(`${API_BASE}/executive/summary`, {
       headers: { [AUTH_HEADER]: `Bearer ${accessToken}` }
     })
     

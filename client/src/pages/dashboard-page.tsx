@@ -14,7 +14,7 @@ import {
 import { getFrontendRole, useAuth } from '@/contexts/auth-context'
 import { useNavigate } from 'react-router-dom'
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react'
-import axios from 'axios'
+import { api } from '@/lib/api'
 import { downloadTextFile } from '@/lib/waybill-utils'
 
 interface ExecutiveSummary {
@@ -111,7 +111,6 @@ type SortDir = 'asc' | 'desc'
 type DatePreset = 'today' | '7d' | '30d' | 'all' | 'custom'
 
 const emptyPanel = <T,>(): PanelState<T> => ({ data: [], loading: true, error: false })
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api'
 
 const CARGO_LABELS: Record<string, string> = {
   ROLLING_CARGO: 'Rolling Cargo',
@@ -125,16 +124,8 @@ const MODE_LABELS: Record<string, string> = {
   ACCOUNT: 'Account',
 }
 
-async function getRows<T>(path: string, token: string | null): Promise<T[]> {
-  const response = await axios.get(`${API_BASE_URL}${path}`, {
-    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-  })
-  if (!Array.isArray(response.data?.data)) throw new Error('Unexpected API response')
-  return response.data.data as T[]
-}
-
 async function getRow<T>(path: string, token: string | null): Promise<T> {
-  const response = await axios.get(`${API_BASE_URL}${path}`, {
+  const response = await api.get(path, {
     headers: token ? { Authorization: `Bearer ${token}` } : undefined,
   })
   if (!response.data?.data || typeof response.data.data !== 'object' || Array.isArray(response.data.data)) {
@@ -268,6 +259,7 @@ export function DashboardPage() {
   const reportHistoryRef = useRef<ReportHistoryItem[]>([])
   const reportSequence = useRef(0)
   const reportObjectUrls = useRef(new Set<string>())
+  const panelControllers = useRef(new Map<unknown, AbortController>())
   const invalidDateRange = Boolean(draftDepartureFrom && draftDepartureTo && draftDepartureFrom > draftDepartureTo)
 
   const summaryPath = useMemo(() => {
@@ -282,16 +274,26 @@ export function DashboardPage() {
     path: string,
     setPanel: Dispatch<SetStateAction<PanelState<T>>>
   ) => {
+    panelControllers.current.get(setPanel)?.abort()
+    const controller = new AbortController()
+    panelControllers.current.set(setPanel, controller)
     setPanel((current) => ({ ...current, loading: true, error: false }))
     try {
-      const data = await getRows<T>(path, token)
-      setPanel({ data, loading: false, error: false })
-    } catch {
+      const response = await api.get(path, {
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+        signal: controller.signal,
+      })
+      if (!Array.isArray(response.data?.data)) throw new Error('Unexpected API response')
+      setPanel({ data: response.data.data as T[], loading: false, error: false })
+    } catch (err) {
+      if (controller.signal.aborted) return
+      void err
       setPanel((current) => ({ ...current, loading: false, error: true }))
     }
   }, [token])
 
   const refreshDashboard = () => {
+    setCapacityPanels({})
     void loadPanel(summaryPath, setSummary)
     if (isAdmin) {
       void loadPanel('/gate/waybills', setShipments)

@@ -11,7 +11,7 @@ test.describe('Deck Allocation Page - /deck-allocation', () => {
     // Login as ADMIN — deck allocation is an admin-only route
     await page.goto('/login')
     await page.fill('input[name="username"], #username', 'admin')
-    await page.fill('input[name="password"], #password', 'Tt-bNqaT3Q85mwU')
+    await page.fill('input[name="password"], #password', process.env.E2E_ADMIN_PASSWORD ?? '')
     await page.click('button[type="submit"]')
     await page.goto('/deck-allocation')
   })

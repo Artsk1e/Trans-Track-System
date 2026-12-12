@@ -1,9 +1,7 @@
-import axios from 'axios'
+import { api } from '@/lib/api'
 import type { VesselSchedule } from '@/components/organisms/vessel-schedule-table'
 
 export type { VesselSchedule }
-
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api'
 
 // Shape of GET /api/master/voyages rows (joined with vessels and ports).
 export interface VoyageRow {
@@ -35,7 +33,7 @@ export function formatDeparture(value: string): string {
 }
 
 export async function fetchVoyages(token: string | null, signal?: AbortSignal): Promise<VoyageRow[]> {
-  const response = await axios.get<{ data: VoyageRow[] }>(`${API_BASE_URL}/master/voyages`, {
+  const response = await api.get<{ data: VoyageRow[] }>('/master/voyages', {
     headers: token ? { Authorization: `Bearer ${token}` } : undefined,
     signal,
   })
@@ -44,7 +42,7 @@ export async function fetchVoyages(token: string | null, signal?: AbortSignal): 
 }
 
 export async function fetchPublicVoyages(signal?: AbortSignal): Promise<VoyageRow[]> {
-  const response = await axios.get<{ data: VoyageRow[] }>(`${API_BASE_URL}/public/voyages`, { signal })
+  const response = await api.get<{ data: VoyageRow[] }>('/public/voyages', { signal })
   if (!Array.isArray(response.data?.data)) throw new Error('The server returned an invalid public schedule list.')
   return response.data.data
 }
