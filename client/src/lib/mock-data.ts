@@ -15,14 +15,14 @@ export interface TrackedWaybill extends WaybillResult {
 }
 
 export const vesselSchedules: VesselSchedule[] = [
-  { vessel: 'MV Trans Asia 1', departure: '12/08/2026 14:30', status: 'On schedule' },
-  { vessel: 'MV Trans Asia 2', departure: '12/08/2026 18:00', status: 'Delayed' },
-  { vessel: 'MV Trans Asia 3', departure: '12/09/2026 08:00', status: 'In transit' },
-  { vessel: 'MV Trans Asia 4', departure: '12/09/2026 12:00', status: 'On schedule' },
-  { vessel: 'MV Trans Asia 5', departure: '12/09/2026 16:00', status: 'On schedule' },
-  { vessel: 'MV Trans Asia 6', departure: '12/10/2026 10:00', status: 'Delayed' },
-  { vessel: 'MV Trans Asia 7', departure: '12/10/2026 14:00', status: 'In transit' },
-  { vessel: 'MV Trans Asia 8', departure: '12/11/2026 08:00', status: 'On schedule' },
+  { vessel: 'MV Trans Asia 1', route: 'Iligan Port (ILG) → Cebu Base Port (CEB)', departure: '12/08/2026 14:30', status: 'On schedule' },
+  { vessel: 'MV Trans Asia 2', route: 'Iligan Port (ILG) → Davao Port (DVO)', departure: '12/08/2026 18:00', status: 'Delayed' },
+  { vessel: 'MV Trans Asia 3', route: 'Manila South Harbor (MNL) → Iligan Port (ILG)', departure: '12/09/2026 08:00', status: 'In transit' },
+  { vessel: 'MV Trans Asia 4', route: 'Iligan Port (ILG) → Iloilo Port (ILO)', departure: '12/09/2026 12:00', status: 'On schedule' },
+  { vessel: 'MV Trans Asia 5', route: 'Iligan Port (ILG) → Ozamiz Port (OZC)', departure: '12/09/2026 16:00', status: 'On schedule' },
+  { vessel: 'MV Trans Asia 6', route: 'Cagayan de Oro Port (CGY) → Iligan Port (ILG)', departure: '12/10/2026 10:00', status: 'Delayed' },
+  { vessel: 'MV Trans Asia 7', route: 'Iligan Port (ILG) → Cebu Base Port (CEB)', departure: '12/10/2026 14:00', status: 'In transit' },
+  { vessel: 'MV Trans Asia 8', route: 'Iligan Port (ILG) → Zamboanga Port (ZAM)', departure: '12/11/2026 08:00', status: 'On schedule' },
 ]
 
 export const waybills: TrackedWaybill[] = [

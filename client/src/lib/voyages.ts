@@ -11,7 +11,9 @@ export interface VoyageRow {
   voyage_number: string
   vessel_name: string
   origin_port: string
+  origin_port_code?: string
   destination_port: string
+  destination_port_code?: string
   departure: string
   estimated_arrival: string
   voyage_status: string
@@ -41,6 +43,13 @@ export async function fetchVoyages(token: string | null, signal?: AbortSignal): 
   return response.data.data
 }
 
+// Route always names both ends; branch voyages always touch Iligan, so the
+// Iligan Port name is visible as the origin or destination.
+export function formatRoute(originPort: string, originCode: string | undefined, destPort: string, destCode: string | undefined): string {
+  const withCode = (name: string, code?: string) => (code ? `${name} (${code})` : name)
+  return `${withCode(originPort, originCode)} → ${withCode(destPort, destCode)}`
+}
+
 export function toSchedules(voyages: VoyageRow[]): VesselSchedule[] {
   return voyages
     .map((voyage) => {
@@ -48,6 +57,7 @@ export function toSchedules(voyages: VoyageRow[]): VesselSchedule[] {
       if (!status) return null
       return {
         vessel: voyage.vessel_name,
+        route: formatRoute(voyage.origin_port, voyage.origin_port_code, voyage.destination_port, voyage.destination_port_code),
         departure: formatDeparture(voyage.departure),
         status,
       }

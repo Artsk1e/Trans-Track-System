@@ -13,6 +13,7 @@ interface Vessel {
   vessel_type: 'PASSENGER_CARGO' | 'CARGO_ONLY' | 'RORO'
   capacity: number
   total_deck_sqft: number
+  max_cargo_weight_tons: number
   total_cabin_rooms: number
   status: 'ACTIVE' | 'MAINTENANCE' | 'INACTIVE'
   is_active: boolean
@@ -28,7 +29,7 @@ interface Port {
 
 type Tab = 'vessels' | 'ports'
 type VesselForm =
-  | { mode: 'create'; vessel_name: string; vessel_type: Vessel['vessel_type']; capacity: string; total_deck_sqft: string; total_cabin_rooms: string }
+  | { mode: 'create'; vessel_name: string; vessel_type: Vessel['vessel_type']; total_deck_sqft: string; max_cargo_weight_tons: string }
   | { mode: 'edit'; vessel_id: number; status: Vessel['status']; is_active: boolean }
 type PortForm = { mode: 'create' | 'edit'; port_id?: number; port_code: string; port_name: string; city: string; province: string }
 
@@ -95,7 +96,7 @@ export function FleetPage() {
     setNotice('')
     setFormError('')
     setVesselForm({
-      mode: 'create', vessel_name: '', vessel_type: 'RORO', capacity: '', total_deck_sqft: '', total_cabin_rooms: '',
+      mode: 'create', vessel_name: '', vessel_type: 'RORO', total_deck_sqft: '', max_cargo_weight_tons: '',
     })
     setPortForm(null)
   }
@@ -137,9 +138,8 @@ export function FleetPage() {
         await axios.post(`${API_BASE_URL}/master/vessels`, {
           vessel_name: vesselForm.vessel_name.trim(),
           vessel_type: vesselForm.vessel_type,
-          capacity: Number(vesselForm.capacity),
           total_deck_sqft: Number(vesselForm.total_deck_sqft),
-          total_cabin_rooms: Number(vesselForm.total_cabin_rooms),
+          max_cargo_weight_tons: Number(vesselForm.max_cargo_weight_tons),
         }, { headers: token ? { Authorization: `Bearer ${token}` } : undefined })
         setNotice('Vessel added to the registry.')
       } else {
@@ -224,9 +224,8 @@ export function FleetPage() {
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <TextInput label="Vessel name" value={vesselForm.vessel_name} onChange={(event) => setVesselForm({ ...vesselForm, vessel_name: event.target.value })} required maxLength={100} />
               <Select label="Vessel type" options={vesselTypeOptions} value={vesselForm.vessel_type} onChange={(event) => setVesselForm({ ...vesselForm, vessel_type: event.target.value as Vessel['vessel_type'] })} />
-              <TextInput label="Passenger capacity" type="number" min="0" step="1" value={vesselForm.capacity} onChange={(event) => setVesselForm({ ...vesselForm, capacity: event.target.value })} required />
-              <TextInput label="Deck capacity (sqft)" type="number" min="0.01" step="0.01" value={vesselForm.total_deck_sqft} onChange={(event) => setVesselForm({ ...vesselForm, total_deck_sqft: event.target.value })} required />
-              <TextInput label="Cabin rooms" type="number" min="0" step="1" value={vesselForm.total_cabin_rooms} onChange={(event) => setVesselForm({ ...vesselForm, total_cabin_rooms: event.target.value })} required />
+              <TextInput label="Total deck area (sq.ft)" type="number" min="0.01" step="0.01" value={vesselForm.total_deck_sqft} onChange={(event) => setVesselForm({ ...vesselForm, total_deck_sqft: event.target.value })} required />
+              <TextInput label="Max cargo payload (metric tons)" type="number" min="0" step="0.01" value={vesselForm.max_cargo_weight_tons} onChange={(event) => setVesselForm({ ...vesselForm, max_cargo_weight_tons: event.target.value })} />
             </div>
           ) : (
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -271,12 +270,13 @@ export function FleetPage() {
           ) : (
             <div className="overflow-x-auto" role="region" aria-label="Vessel registry table" tabIndex={0}>
               <table className="responsive-table w-full text-left text-sm md:min-w-[700px]">
-                <thead><tr className="border-b border-gold-line text-slate"><th scope="col" className="px-3 py-3">Vessel</th><th scope="col" className="px-3 py-3">Type</th><th scope="col" className="px-3 py-3">Deck / rooms</th><th scope="col" className="px-3 py-3">Status</th><th scope="col" className="px-3 py-3">Registry</th><th scope="col" className="px-3 py-3 text-right">Action</th></tr></thead>
+                <thead><tr className="border-b border-gold-line text-slate"><th scope="col" className="px-3 py-3">Vessel</th><th scope="col" className="px-3 py-3">Type</th><th scope="col" className="px-3 py-3">Deck area</th><th scope="col" className="px-3 py-3">Max payload</th><th scope="col" className="px-3 py-3">Status</th><th scope="col" className="px-3 py-3">Registry</th><th scope="col" className="px-3 py-3 text-right">Action</th></tr></thead>
                 <tbody>{vessels.map((vessel) => (
                   <tr key={vessel.vessel_id} className="border-b border-gray-100 last:border-0">
                     <td data-label="Vessel" className="px-3 py-4 font-semibold text-heading">{vessel.vessel_name}</td>
                     <td data-label="Type" className="px-3 py-4 text-textPrimary">{vessel.vessel_type.replaceAll('_', ' ')}</td>
-                    <td data-label="Deck / rooms" className="px-3 py-4 text-textPrimary">{numberValue(vessel.total_deck_sqft).toLocaleString('en-PH')} sqft / {vessel.total_cabin_rooms} rooms</td>
+                    <td data-label="Deck area" className="px-3 py-4 text-textPrimary">{numberValue(vessel.total_deck_sqft).toLocaleString('en-PH')} sq.ft</td>
+                    <td data-label="Max payload" className="px-3 py-4 text-textPrimary">{numberValue(vessel.max_cargo_weight_tons).toLocaleString('en-PH')} tons</td>
                     <td data-label="Status" className="px-3 py-4 text-textPrimary">{vessel.status}</td>
                     <td data-label="Registry" className="px-3 py-4 text-textPrimary">{vessel.is_active ? 'Active' : 'Inactive'}</td>
                     <td data-label="Action" className="px-3 py-4 text-right"><Button type="button" variant="ghost" size="sm" aria-label={`Edit status for vessel ${vessel.vessel_name}`} onClick={() => startEditVessel(vessel)}>Edit status</Button></td>
