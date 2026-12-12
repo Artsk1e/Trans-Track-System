@@ -5,7 +5,6 @@ import { WaybillsPage } from '@/pages/waybills-page'
 import { DashboardPage } from '@/pages/dashboard-page'
 import { DeckAllocationPage } from '@/pages/deck-allocation-page'
 import { TrackPage } from '@/pages/track-page'
-import { DriverTrackPage } from '@/pages/driver-track-page'
 import { SchedulePage } from '@/pages/schedule-page'
 import { FleetPage } from '@/pages/fleet-page'
 import { UsersPage } from '@/pages/users-page'
@@ -17,11 +16,11 @@ function App() {
       {/* Public pages */}
       <Route path="/login" element={<LoginPage />} />
       <Route path="/track" element={<TrackPage />} />
-      <Route path="/track/:token" element={<DriverTrackPage />} />
+      <Route path="/track/:token" element={<Navigate to="/track" replace />} />
       <Route path="/schedule" element={<SchedulePage />} />
 
-      {/* Operations: gate clerks and admins */}
-      <Route element={<ProtectedRoute allowedRoles={['GATE_CLERK', 'ADMIN']} />}>
+      {/* Operations: admin (GATE_CLERK kept as legacy alias) */}
+      <Route element={<ProtectedRoute allowedRoles={['ADMIN', 'GATE_CLERK']} />}>
         <Route path="/waybills" element={<WaybillsPage />} />
       </Route>
 

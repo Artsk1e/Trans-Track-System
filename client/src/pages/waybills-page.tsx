@@ -166,7 +166,6 @@ export function WaybillsPage() {
   const [currentPage, setCurrentPage] = useState(1)
   const [showNewWaybillDialog, setShowNewWaybillDialog] = useState(false)
   const [selected, setSelected] = useState<GateWaybill | null>(null)
-  const [driverPhone, setDriverPhone] = useState('')
   const [checkingIn, setCheckingIn] = useState(false)
   const [checkInError, setCheckInError] = useState('')
   const [statusUpdating, setStatusUpdating] = useState(false)
@@ -179,9 +178,6 @@ export function WaybillsPage() {
   const [notice, setNotice] = useState('')
   const [createdTrackingCode, setCreatedTrackingCode] = useState('')
   const [copyMessage, setCopyMessage] = useState('')
-  const [driverTrackingLink, setDriverTrackingLink] = useState('')
-  const [driverTrackingExpiry, setDriverTrackingExpiry] = useState('')
-  const [driverCopyMessage, setDriverCopyMessage] = useState('')
   const [bookingClients, setBookingClients] = useState<BookingClient[]>([])
   const [bookingVoyages, setBookingVoyages] = useState<BookingVoyage[]>([])
   const [bookingOptionsLoading, setBookingOptionsLoading] = useState(false)
@@ -344,9 +340,6 @@ export function WaybillsPage() {
     setNotice('')
     setCreatedTrackingCode('')
     setCopyMessage('')
-    setDriverTrackingLink('')
-    setDriverTrackingExpiry('')
-    setDriverCopyMessage('')
     setShowNewWaybillDialog(true)
   }
 
@@ -356,7 +349,6 @@ export function WaybillsPage() {
 
   const handleSelectWaybill = (waybill: GateWaybill) => {
     setSelected(waybill)
-    setDriverPhone('')
     setCheckInError('')
     setStatusError('')
   }
@@ -432,24 +424,8 @@ export function WaybillsPage() {
     }
   }
 
-  const handleCopyDriverLink = async () => {
-    try {
-      await navigator.clipboard.writeText(driverTrackingLink)
-      setDriverCopyMessage('Driver link copied.')
-    } catch {
-      setDriverCopyMessage('Copy was unavailable. Select and copy the link above.')
-    }
-  }
-
-  const handleCheckIn = async (e: FormEvent) => {
-    e.preventDefault()
+  const handleCheckIn = async () => {
     if (!selected) return
-
-    const phone = driverPhone.trim()
-    if (!phone) {
-      setCheckInError('Enter the driver phone number.')
-      return
-    }
     if (!token) {
       setCheckInError('Your session is missing. Please sign in again.')
       return
@@ -462,12 +438,9 @@ export function WaybillsPage() {
         success: boolean
         data?: {
           waybill_id: string
-          temp_gps_token?: string
-          token_expires_at?: string
         }
       }>(`${API_BASE_URL}/gate/check-in`, {
         waybill_id: selected.waybill_id,
-        driver_phone: phone,
       }, {
         headers: { Authorization: `Bearer ${token}` },
       })
@@ -475,17 +448,10 @@ export function WaybillsPage() {
         throw new Error('The server did not confirm gate check-in.')
       }
 
-      const arrival = response.data.data
-      setDriverTrackingLink(
-        arrival.temp_gps_token ? `${window.location.origin}/track/${arrival.temp_gps_token}` : ''
-      )
-      setDriverTrackingExpiry(arrival.token_expires_at ?? '')
-      setDriverCopyMessage('')
-      setNotice(`Truck for ${selected.waybill_id} checked in successfully.`)
+      setNotice(`Waybill ${selected.waybill_id} checked in at gate.`)
       setCreatedTrackingCode('')
       setCopyMessage('')
       setSelected(null)
-      setDriverPhone('')
       setReloadKey((key) => key + 1)
     } catch (error) {
       setCheckInError(getApiErrorMessage(error))
@@ -604,30 +570,6 @@ export function WaybillsPage() {
             </div>
           )}
           {copyMessage && <p className="mt-2 text-sm">{copyMessage}</p>}
-        </div>
-      )}
-
-      {driverTrackingLink && (
-        <div className="mb-4 rounded-[var(--radius-control)] border border-info/40 bg-info/10 p-3 text-sm" role="status">
-          <p className="font-semibold text-heading">Driver tracking link</p>
-          <p className="mt-1 text-textMuted">Send this link to the driver so they can share their GPS position.</p>
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            <a
-              href={driverTrackingLink}
-              target="_blank"
-              rel="noreferrer"
-              className="break-all font-medium text-info underline"
-            >
-              {driverTrackingLink}
-            </a>
-            <Button type="button" variant="outline" size="sm" onClick={() => void handleCopyDriverLink()}>
-              Copy driver link
-            </Button>
-          </div>
-          {driverTrackingExpiry && (
-            <p className="mt-1 text-xs text-textMuted">Link expires {formatDateTime(driverTrackingExpiry)}</p>
-          )}
-          {driverCopyMessage && <p className="mt-1 text-sm">{driverCopyMessage}</p>}
         </div>
       )}
 
@@ -893,29 +835,16 @@ export function WaybillsPage() {
                 </div>
               )}
               {selected.current_status === 'Booked' && !selected.gate_checkin_time && (
-                <form onSubmit={handleCheckIn} className="mt-5 space-y-4" noValidate>
+                <div className="mt-5 space-y-3">
                   {checkInError && (
                     <p className="rounded-lg border border-error/30 bg-error/5 p-3 text-sm text-error" role="alert">
                       {checkInError}
                     </p>
                   )}
-                  <TextInput
-                    label="Driver phone"
-                    id="driver-phone"
-                    type="tel"
-                    autoComplete="tel"
-                    placeholder="Enter driver phone number"
-                    value={driverPhone}
-                    onChange={(event) => {
-                      setDriverPhone(event.target.value)
-                      setCheckInError('')
-                    }}
-                    required
-                  />
-                  <Button type="submit" variant="primary" loading={checkingIn} disabled={checkingIn}>
-                    Check in truck
+                  <Button type="button" variant="primary" onClick={() => void handleCheckIn()} loading={checkingIn} disabled={checkingIn}>
+                    Check In at Gate
                   </Button>
-                </form>
+                </div>
               )}
               {selected.current_status === 'Booked' && (
                 <div className="mt-4">
@@ -930,9 +859,6 @@ export function WaybillsPage() {
                   </Button>
                 </div>
               )}
-              <DialogFooter>
-                <Button variant="secondary" onClick={() => setSelected(null)}>Close</Button>
-              </DialogFooter>
             </>
           )}
         </DialogContent>

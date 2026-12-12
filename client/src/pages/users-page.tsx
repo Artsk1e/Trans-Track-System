@@ -17,12 +17,11 @@ interface StaffUser {
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api'
 const roles = [
-  { value: 'GATE_CLERK', label: 'Gate Clerk' },
-  { value: 'EXECUTIVE', label: 'Executive' },
-  { value: 'ADMIN', label: 'Admin' },
+  { value: 'ADMIN', label: 'Admin (Operations & System)' },
+  { value: 'EXECUTIVE', label: 'Executive (Read-only)' },
 ]
 const roleNames: Record<StaffUser['role'], string> = {
-  GATE_CLERK: 'Gate Clerk',
+  GATE_CLERK: 'Admin (Legacy Clerk)',
   EXECUTIVE: 'Executive',
   ADMIN: 'Admin',
 }
@@ -37,7 +36,7 @@ export function UsersPage() {
   const [formError, setFormError] = useState('')
   const [notice, setNotice] = useState('')
   const [roleFilter, setRoleFilter] = useState('ALL')
-  const [form, setForm] = useState({ username: '', password: '', first_name: '', last_name: '', role: 'GATE_CLERK' })
+  const [form, setForm] = useState({ username: '', password: '', first_name: '', last_name: '', role: 'ADMIN' })
 
   const loadUsers = useCallback(async () => {
     try {
@@ -74,7 +73,7 @@ export function UsersPage() {
       }, { headers: token ? { Authorization: `Bearer ${token}` } : undefined })
       setNotice('Account created. The staff list has been refreshed.')
       setShowForm(false)
-      setForm({ username: '', password: '', first_name: '', last_name: '', role: 'GATE_CLERK' })
+      setForm({ username: '', password: '', first_name: '', last_name: '', role: 'ADMIN' })
       setLoading(true)
       setLoadError('')
       await loadUsers()

@@ -654,7 +654,7 @@ export function DashboardPage() {
                                 onRetry={() => void loadCapacity(voyage.voyage_id)}
                               />
                             ) : capacityPanel?.data ? (
-                              <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
+                              <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
                                 <div>
                                   <dt className="text-slate">Deck space</dt>
                                   <dd className="mt-1 font-semibold text-heading">
@@ -662,15 +662,6 @@ export function DashboardPage() {
                                   </dd>
                                   <dd className="text-slate">
                                     {numberValue(capacityPanel.data.remaining_sqft).toLocaleString('en-PH')} sqft remaining
-                                  </dd>
-                                </div>
-                                <div>
-                                  <dt className="text-slate">Cabin rooms</dt>
-                                  <dd className="mt-1 font-semibold text-heading">
-                                    {numberValue(capacityPanel.data.used_rooms).toLocaleString('en-PH')} / {numberValue(capacityPanel.data.total_cabin_rooms).toLocaleString('en-PH')} used
-                                  </dd>
-                                  <dd className="text-slate">
-                                    {numberValue(capacityPanel.data.remaining_rooms).toLocaleString('en-PH')} rooms remaining
                                   </dd>
                                 </div>
                                 <div>
