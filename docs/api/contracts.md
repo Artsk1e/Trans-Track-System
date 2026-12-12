@@ -56,7 +56,9 @@ Request/response examples for all Trans-Track REST endpoints. Used for contract 
 
 ## Public (No Auth)
 
-### GET `/api/public/waybills/:waybillNumber`
+### GET `/api/public/waybills/:query`
+`query` may be the human-readable waybill number (`WB-YYYY-NNNNNN`) or the 24-hex tracking code issued at booking.
+
 **Response (200)**
 ```json
 {
@@ -100,19 +102,20 @@ Request/response examples for all Trans-Track REST endpoints. Used for contract 
 ```
 
 ### POST `/api/gate/check-in`
+Driver phone / GPS tracking was removed; check-in is 1-click.
 **Request**
 ```json
-{ "waybill_id": 123, "truck_plate": "ABC-1234", "driver_name": "Pedro Santos", "driver_phone": "+639171234567" }
+{ "waybill_id": "WB-2024-001235" }
 ```
 **Response (201)**
 ```json
 {
   "success": true,
-  "data": { "truck_arrival_id": 456, "check_in_time": "2024-01-14T22:15:00Z", "gps_token": "gps_abc123xyz" },
-  "message": "Gate check-in recorded. GPS token issued for driver."
+  "data": { "arrival_id": 456, "waybill_id": "WB-2024-001235", "gate_checkin_time": "2024-01-14T22:15:00Z" },
+  "message": "Truck checked in successfully"
 }
 ```
-**Error (409)**: Duplicate check-in — `UNIQUE(waybill_id)` constraint on `truck_arrivals`
+**Error (400)**: `waybill_id` missing. **Error (409)**: duplicate check-in — `UNIQUE(waybill_id)` on `truck_arrivals`.
 
 ### PATCH `/api/gate/waybills/:id/status`
 **Request**
@@ -121,8 +124,9 @@ Request/response examples for all Trans-Track REST endpoints. Used for contract 
 ```
 **Response (200)**
 ```json
-{ "success": true, "data": { "waybill_id": 123, "status": "GATE_CHECKED_IN", "updated_at": "2024-01-14T22:15:00Z" } }
+{ "success": true, "data": { "waybill_id": "WB-2024-001235", "status": "GATE_CHECKED_IN" } }
 ```
+**Error (409)**: `DELIVERED` is rejected unless the waybill is `PAID` or on `ACCOUNT` terms.
 
 ---
 
@@ -186,17 +190,6 @@ Request/response examples for all Trans-Track REST endpoints. Used for contract 
     ]
   },
   "message": "3 waybills marked as loaded. Voyage capacity updated."
-}
-```
-
-### GET `/api/operations/drivers/active`
-**Response (200)**
-```json
-{
-  "success": true,
-  "data": [
-    { "truck_arrival_id": 456, "driver_name": "Pedro Santos", "truck_plate": "ABC-1234", "last_ping": "2024-01-14T23:45:00Z", "lat": 8.228, "lng": 124.245, "status": "EN_ROUTE" }
-  ]
 }
 ```
 

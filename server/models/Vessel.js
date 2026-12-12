@@ -12,11 +12,32 @@ class Vessel extends BaseEntity {
     return r.rows[0] ? new Vessel(r.rows[0]) : null;
   }
 
-  static async create({ capacity, vessel_type, vessel_name, total_deck_sqft, total_cabin_rooms, status }) {
+  static async create({
+    capacity,
+    vessel_type,
+    vessel_name,
+    total_deck_sqft,
+    total_cabin_rooms,
+    max_cargo_weight_tonnage,
+    max_teu_capacity,
+    status
+  }) {
     const r = await pool.query(
-      `INSERT INTO vessels (capacity, vessel_type, vessel_name, total_deck_sqft, total_cabin_rooms, status)
-       VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
-      [capacity || 0, vessel_type, vessel_name, total_deck_sqft, total_cabin_rooms, status || 'ACTIVE']
+      `INSERT INTO vessels (
+         capacity, vessel_type, vessel_name, total_deck_sqft, total_cabin_rooms,
+         max_cargo_weight_tonnage, max_teu_capacity, status
+       )
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
+      [
+        capacity || 0,
+        vessel_type,
+        vessel_name,
+        total_deck_sqft,
+        total_cabin_rooms || 0,
+        max_cargo_weight_tonnage ?? null,
+        max_teu_capacity ?? null,
+        status || 'ACTIVE'
+      ]
     );
     return new Vessel(r.rows[0]);
   }

@@ -45,6 +45,20 @@ function voyageHeroStatus(voyageStatus: string): 'on-schedule' | 'delayed' | 'in
   return 'on-schedule'
 }
 
+const LOCKED_VOYAGE_STATUSES = ['DEPARTED', 'IN_TRANSIT', 'ARRIVED']
+const VOYAGE_PRIORITY = ['BOARDING', 'SCHEDULED', 'DELAYED', 'DEPARTED', 'IN_TRANSIT', 'ARRIVED']
+const VOYAGE_NEXT: Record<string, { code: string; label: string }> = {
+  SCHEDULED: { code: 'BOARDING', label: 'Boarding' },
+  DELAYED: { code: 'BOARDING', label: 'Boarding' },
+  BOARDING: { code: 'DEPARTED', label: 'Departed' },
+  DEPARTED: { code: 'ARRIVED', label: 'Arrived' },
+  IN_TRANSIT: { code: 'ARRIVED', label: 'Arrived' },
+}
+
+function humanizeVoyageStatus(status: string): string {
+  return status.replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, (character) => character.toUpperCase())
+}
+
 export function DeckAllocationPage() {
   const navigate = useNavigate()
   const { token } = useAuth()
@@ -60,6 +74,8 @@ export function DeckAllocationPage() {
   const [actionError, setActionError] = useState('')
   const [actionNotice, setActionNotice] = useState('')
   const [allocRefreshKey, setAllocRefreshKey] = useState(0)
+  const [voyageUpdating, setVoyageUpdating] = useState(false)
+  const [voyageError, setVoyageError] = useState('')
 
   const load = useCallback(async () => {
     if (!token) {
@@ -96,11 +112,18 @@ export function DeckAllocationPage() {
   }, [load])
 
   const selectedVessel = vessels.find((vessel) => String(vessel.vessel_id) === selectedVesselId)
-  // Next active voyage for this vessel (the voyages API already orders by departure ascending).
-  const selectedVoyage = voyages.find((voyage) =>
-    voyage.vessel_name === selectedVessel?.vessel_name &&
-    ['SCHEDULED', 'BOARDING', 'DELAYED'].includes(voyage.voyage_status)
-  )
+  // Prefer the active voyage; fall back to the most recent departed/arrived one so the deck can still show a locked view.
+  const selectedVoyage = voyages
+    .filter((voyage) =>
+      voyage.vessel_name === selectedVessel?.vessel_name &&
+      VOYAGE_PRIORITY.includes(voyage.voyage_status)
+    )
+    .sort((a, b) =>
+      VOYAGE_PRIORITY.indexOf(a.voyage_status) - VOYAGE_PRIORITY.indexOf(b.voyage_status) ||
+      new Date(a.departure).getTime() - new Date(b.departure).getTime()
+    )[0]
+  const isVoyageLocked = selectedVoyage ? LOCKED_VOYAGE_STATUSES.includes(selectedVoyage.voyage_status) : false
+  const nextVoyageStatus = selectedVoyage ? VOYAGE_NEXT[selectedVoyage.voyage_status] : undefined
 
   useEffect(() => {
     const controller = new AbortController()
@@ -162,10 +185,38 @@ export function DeckAllocationPage() {
     }
   }
 
+  const handleAdvanceVoyage = async () => {
+    if (!selectedVoyage || !nextVoyageStatus || !token) return
+    setVoyageUpdating(true)
+    setVoyageError('')
+    try {
+      const response = await axios.patch<{ success: boolean }>(
+        `${API_BASE_URL}/master/voyages/${selectedVoyage.voyage_id}`,
+        { voyage_status: nextVoyageStatus.code },
+        { headers: { Authorization: `Bearer ${token}` } }
+      )
+      if (!response.data?.success) {
+        throw new Error('The server did not confirm the voyage status change.')
+      }
+      setVoyages((current) =>
+        current.map((voyage) =>
+          voyage.voyage_id === selectedVoyage.voyage_id
+            ? { ...voyage, voyage_status: nextVoyageStatus.code }
+            : voyage
+        )
+      )
+    } catch (err) {
+      setVoyageError(getApiErrorMessage(err))
+    } finally {
+      setVoyageUpdating(false)
+    }
+  }
+
   const totalSpace = Number(selectedVessel?.total_deck_sqft ?? 0)
   const remainingSpace = selectedVoyage ? Number(selectedVoyage.remaining_sqft) : totalSpace
   const usedSpace = Math.max(0, totalSpace - remainingSpace)
   const usedPercentage = totalSpace > 0 ? Math.round((usedSpace / totalSpace) * 100) : 0
+  const isCritical = usedPercentage >= 90
 
   return (
     <AppPage>
@@ -179,6 +230,14 @@ export function DeckAllocationPage() {
 
         {!error && (
           <>
+            {isVoyageLocked && selectedVoyage && (
+              <div className="rounded-xl border border-warning/40 bg-warning/10 p-4 text-sm" role="status">
+                <p className="font-semibold text-heading">Voyage in transit — deck allocation locked</p>
+                <p className="mt-1 text-textMuted">
+                  {selectedVoyage.voyage_number} has departed, so cargo can no longer be loaded. The manifest is read-only.
+                </p>
+              </div>
+            )}
             {/* Top Row: Vessel Select + Summary Stats */}
             <div className="flex flex-col lg:flex-row gap-4">
               <div className="card-base p-6 lg:w-[280px] flex flex-col justify-center">
@@ -192,38 +251,68 @@ export function DeckAllocationPage() {
                   className="w-full"
                 />
                 {selectedVoyage && (
-                  <p className="mt-3 text-xs text-textMuted">
-                    Next voyage: <span className="font-semibold text-navy">{selectedVoyage.voyage_number}</span>
-                    {' · '}{selectedVoyage.origin_port} to {selectedVoyage.destination_port}
-                    {' · '}{formatDeparture(selectedVoyage.departure)}
-                  </p>
+                  <>
+                    <p className="mt-3 text-xs text-textMuted">
+                      Voyage: <span className="font-semibold text-navy">{selectedVoyage.voyage_number}</span>
+                      {' · '}{selectedVoyage.origin_port} to {selectedVoyage.destination_port}
+                      {' · '}{formatDeparture(selectedVoyage.departure)}
+                    </p>
+                    <div className="mt-3 border-t border-gold-line pt-3">
+                      <p className="text-xs text-textMuted">
+                        Status: <span className="font-semibold text-navy">{humanizeVoyageStatus(selectedVoyage.voyage_status)}</span>
+                      </p>
+                      {nextVoyageStatus ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          className="mt-2"
+                          onClick={() => void handleAdvanceVoyage()}
+                          loading={voyageUpdating}
+                          disabled={voyageUpdating}
+                        >
+                          Mark as {nextVoyageStatus.label}
+                        </Button>
+                      ) : (
+                        <p className="mt-2 text-xs text-textMuted">Final status reached.</p>
+                      )}
+                      {voyageError && <p className="mt-2 text-xs text-error" role="alert">{voyageError}</p>}
+                    </div>
+                  </>
                 )}
               </div>
 
               <div className="flex-1 card-base p-6 grid grid-cols-1 md:grid-cols-2 gap-4">
                 <StatCard
+                  icon="Box"
+                  label="Remaining Deck Space"
+                  value={loading ? '—' : selectedVoyage ? `${remainingSpace.toLocaleString()} sq.ft` : 'No active voyage'}
+                  className={isCritical ? 'ring-2 ring-error/40' : undefined}
+                />
+                <StatCard
                   icon="Ship"
                   label="Total Deck Space"
                   value={loading ? '—' : `${totalSpace.toLocaleString()} sq.ft`}
-                />
-                <StatCard
-                  icon="Box"
-                  label="Remaining Space"
-                  value={loading ? '—' : selectedVoyage ? `${remainingSpace.toLocaleString()} sq.ft` : 'No active voyage'}
                 />
               </div>
             </div>
 
             {/* Capacity Progress Bar */}
             <div className="card-base p-6">
-              <div className="flex items-center justify-between mb-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                 <h3 className="text-sm font-semibold text-slate uppercase tracking-wider">Deck Capacity</h3>
-                <span className="text-sm font-bold text-navy">{usedPercentage}% Used</span>
+                <div className="flex items-center gap-2">
+                  {isCritical && (
+                    <span className="rounded-full bg-error/10 px-2 py-0.5 text-xs font-semibold text-error">
+                      Capacity critical — {Math.max(0, 100 - usedPercentage)}% left
+                    </span>
+                  )}
+                  <span className={`text-sm font-bold ${isCritical ? 'text-error' : 'text-navy'}`}>{usedPercentage}% Used</span>
+                </div>
               </div>
               <div className="w-full h-3 bg-page rounded-full overflow-hidden">
                 <div
-                  className="h-full bg-brandYellow transition-all duration-500 ease-out rounded-full"
-                  style={{ width: `${usedPercentage}%` }}
+                  className={`h-full transition-all duration-500 ease-out rounded-full ${isCritical ? 'bg-error' : 'bg-brandYellow'}`}
+                  style={{ width: `${Math.min(100, usedPercentage)}%` }}
                 />
               </div>
               <div className="flex justify-between mt-2 text-xs text-textMuted">
@@ -263,7 +352,7 @@ export function DeckAllocationPage() {
                       size="sm"
                       onClick={() => void handleLoadSelected()}
                       loading={actionLoading}
-                      disabled={actionLoading || selectedWaybills.length === 0}
+                      disabled={actionLoading || isVoyageLocked || selectedWaybills.length === 0}
                     >
                       Load selected ({selectedWaybills.length})
                     </Button>
@@ -297,7 +386,7 @@ export function DeckAllocationPage() {
                         ? current.filter((id) => id !== waybillNo)
                         : [...current, waybillNo]
                     ),
-                  isSelectable: (allocation) => isLoadable(allocation.status),
+                  isSelectable: (allocation) => !isVoyageLocked && isLoadable(allocation.status),
                 }}
               />
             </div>

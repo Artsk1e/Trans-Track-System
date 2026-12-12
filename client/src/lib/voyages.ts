@@ -43,11 +43,13 @@ export async function fetchVoyages(token: string | null, signal?: AbortSignal): 
 
 export function toSchedules(voyages: VoyageRow[]): VesselSchedule[] {
   return voyages
-    .map((voyage) => {
+    .map((voyage): VesselSchedule | null => {
       const status = scheduleStatus(voyage.voyage_status)
       if (!status) return null
       return {
         vessel: voyage.vessel_name,
+        origin: voyage.origin_port,
+        destination: voyage.destination_port,
         departure: formatDeparture(voyage.departure),
         status,
       }

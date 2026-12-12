@@ -21,6 +21,8 @@ erDiagram
         varchar vessel_name
         decimal total_deck_sqft
         int total_cabin_rooms
+        decimal max_cargo_weight_tonnage
+        int max_teu_capacity
         enum status
         boolean is_active
     }
@@ -105,21 +107,8 @@ erDiagram
         int arrival_id PK
         varchar waybill_id FK, UK
         int gate_clerk_id FK
-        varchar driver_phone
-        varchar temp_gps_token UK
-        timestamp token_expires_at
         timestamp eta_timestamp
         timestamp gate_checkin_time
-    }
-
-    driver_location_pings {
-        int ping_id PK
-        int arrival_id FK
-        enum ping_type
-        decimal latitude
-        decimal longitude
-        text raw_sms_text
-        timestamp ping_timestamp
     }
 
     ports ||--o{ voyages : "origin_port"
@@ -136,7 +125,6 @@ erDiagram
     waybill_statuses ||--o{ waybill_status_log : "new_status"
     users ||--o{ truck_arrivals : "clerks_entry"
     waybills ||--|| truck_arrivals : "single_entry_gate"
-    truck_arrivals ||--o{ driver_location_pings : "receives_pings"
 ```
 
 ---
@@ -145,7 +133,7 @@ erDiagram
 
 ### Master Reference Entities
 - **ports**: Stores port terminals (`ILG` for Iligan City, `CEB` for Cebu City).
-- **vessels**: Defines physical fleet specs, deck square footage (`total_deck_sqft`), and cabin room counts (`total_cabin_rooms`).
+- **vessels**: Defines physical fleet specs, deck square footage (`total_deck_sqft`), max cargo payload (`max_cargo_weight_tonnage`), TEU capacity (`max_teu_capacity`), and cabin room counts (`total_cabin_rooms`).
 - **payment_statuses**: Standard payment codes (`UNPAID`, `PAID`, `PARTIAL`, `REFUNDED`).
 - **waybill_statuses**: Controls tracking progress bars through ordered sequence steps (1 to 7: `BOOKED` through `DELIVERED`).
 
@@ -155,7 +143,6 @@ erDiagram
 - **users**: Internal staff accounts (`GATE_CLERK`, `EXECUTIVE`, `ADMIN`).
 - **waybills**: Central cargo booking and staging entity linking voyages, clients, statuses, and dynamic freight charges.
 
-### Execution & Telemetry Tracking
+### Execution Tracking
 - **waybill_status_log**: Immutable audit trail tracking chronological state transitions.
-- **truck_arrivals**: Handles gate check-ins, enforcing the **Single-Entry Gate** constraint (`waybill_id` is UNIQUE) and housing temporary GPS tracking tokens (`temp_gps_token`).
-- **driver_location_pings**: Stores browser GPS pings or Two-Way SMS fallback replies (`ping_type`: `GPS_LINK`, `SMS_FALLBACK`).
+- **truck_arrivals**: Handles 1-click gate check-ins, enforcing the **Single-Entry Gate** constraint (`waybill_id` is UNIQUE). No driver phone or GPS/SMS telemetry is stored.

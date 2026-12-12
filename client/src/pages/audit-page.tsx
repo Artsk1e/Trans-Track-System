@@ -19,7 +19,7 @@ interface AuditLog {
 }
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api'
-const sensitiveField = /^(password_hash|public_tracking_code|temp_gps_token)$/i
+const sensitiveField = /^(password_hash|public_tracking_code)$/i
 
 function redactSensitive(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(redactSensitive)
@@ -34,6 +34,49 @@ function redactSensitive(value: unknown): unknown {
 function formatJson(value: unknown) {
   if (value == null) return 'No data'
   return JSON.stringify(redactSensitive(value), null, 2)
+}
+
+const ENTITY_LABELS: Record<string, string> = {
+  waybills: 'Waybill',
+  voyages: 'Voyage',
+  users: 'User account',
+  clients: 'Client',
+  vessels: 'Vessel',
+  ports: 'Port',
+}
+
+const OPERATION_LABELS: Record<string, string> = {
+  INSERT: 'Created',
+  UPDATE: 'Updated',
+  DELETE: 'Deleted',
+}
+
+function humanize(value: string): string {
+  return value.replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, (character) => character.toUpperCase())
+}
+
+function entityLabel(tableName: string): string {
+  return ENTITY_LABELS[tableName] ?? humanize(tableName)
+}
+
+function operationLabel(operation: string): string {
+  return OPERATION_LABELS[operation.toUpperCase()] ?? humanize(operation)
+}
+
+function auditEvent(log: AuditLog): string {
+  return `${entityLabel(log.table_name)} ${operationLabel(log.operation).toLowerCase()}`
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+}
+
+function changedFields(oldData: unknown, newData: unknown): string[] {
+  const before = redactSensitive(oldData)
+  const after = redactSensitive(newData)
+  if (!isRecord(before) || !isRecord(after)) return []
+  const keys = new Set([...Object.keys(before), ...Object.keys(after)])
+  return [...keys].filter((key) => JSON.stringify(before[key]) !== JSON.stringify(after[key]))
 }
 
 export function AuditPage() {
@@ -71,6 +114,24 @@ export function AuditPage() {
     return logs.filter((log) => [log.table_name, log.operation, log.record_id, log.changed_by]
       .some((value) => value?.toLowerCase().includes(query)))
   }, [logs, search])
+
+  const activeLog = useMemo(
+    () => filteredLogs.find((log) => log.audit_id === expandedId) ?? null,
+    [expandedId, filteredLogs]
+  )
+  const activeChanges = useMemo(
+    () => (activeLog ? changedFields(activeLog.old_data, activeLog.new_data) : []),
+    [activeLog]
+  )
+
+  useEffect(() => {
+    if (expandedId === null) return
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setExpandedId(null)
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [expandedId])
 
   return (
     <AppPage>
@@ -117,8 +178,8 @@ export function AuditPage() {
                   <tr key={log.audit_id} className="border-b border-gray-100 last:border-0">
                     <td data-label="Time" className="whitespace-nowrap px-3 py-4 text-xs text-slate">{Number.isNaN(Date.parse(log.changed_at)) ? 'Time unavailable' : new Date(log.changed_at).toLocaleString()}</td>
                     <td data-label="Record" className="px-3 py-4 font-medium text-heading">{log.record_id || '—'}</td>
-                    <td data-label="Table" className="px-3 py-4 text-textPrimary">{log.table_name}</td>
-                    <td data-label="Action" className="px-3 py-4 text-textPrimary">{log.operation}</td>
+                    <td data-label="Table" className="px-3 py-4 text-textPrimary">{entityLabel(log.table_name)}</td>
+                    <td data-label="Action" className="px-3 py-4 text-textPrimary">{operationLabel(log.operation)}</td>
                     <td data-label="Actor" className="px-3 py-4 text-textPrimary">{log.changed_by || 'Unknown actor'}</td>
                     <td data-label="Details" className="px-3 py-4 text-right">
                       <Button type="button" variant="ghost" size="sm" aria-expanded={expandedId === log.audit_id} aria-controls={`audit-detail-${log.audit_id}`} aria-label={`${expandedId === log.audit_id ? 'Hide' : 'View'} details for ${log.record_id || 'audit record'}`} onClick={() => setExpandedId(expandedId === log.audit_id ? null : log.audit_id)}>
@@ -130,18 +191,61 @@ export function AuditPage() {
               </table>
             </div>
             <p className="mt-3 text-xs text-slate">Showing up to 50 recent entries. Search filters this loaded set.</p>
-            {filteredLogs.filter((log) => log.audit_id === expandedId).map((log) => (
-              <section key={log.audit_id} id={`audit-detail-${log.audit_id}`} className="mt-4 rounded-xl bg-page p-4" aria-label={`Change details for ${log.record_id || 'audit record'}`}>
-                <h3 className="text-sm font-semibold text-heading">Before and after</h3>
-                <div className="mt-3 grid grid-cols-1 gap-4 lg:grid-cols-2">
-                  <div><h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate">Before</h4><pre className="max-h-64 overflow-auto rounded-lg bg-white p-3 text-xs text-textPrimary">{formatJson(log.old_data)}</pre></div>
-                  <div><h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate">After</h4><pre className="max-h-64 overflow-auto rounded-lg bg-white p-3 text-xs text-textPrimary">{formatJson(log.new_data)}</pre></div>
-                </div>
-              </section>
-            ))}
           </>
         )}
       </section>
+
+      {activeLog && (
+        <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-labelledby="audit-drawer-title">
+          <button
+            type="button"
+            aria-label="Close change details"
+            className="absolute inset-0 bg-black/40"
+            onClick={() => setExpandedId(null)}
+          />
+          <aside
+            id={`audit-detail-${activeLog.audit_id}`}
+            className="relative flex h-full w-full max-w-md flex-col overflow-y-auto bg-white p-5 shadow-2xl sm:p-6"
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div className="min-w-0">
+                <p className="text-xs font-semibold uppercase tracking-wide text-slate">Change details</p>
+                <h3 id="audit-drawer-title" className="mt-1 text-h3 text-heading">{auditEvent(activeLog)}</h3>
+                <p className="mt-1 text-sm text-textMuted">
+                  {activeLog.record_id ? `Record ${activeLog.record_id}` : 'Unnamed record'}
+                  {' · '}{activeLog.changed_by || 'Unknown actor'}
+                </p>
+                <p className="text-xs text-textMuted">
+                  {Number.isNaN(Date.parse(activeLog.changed_at)) ? 'Time unavailable' : new Date(activeLog.changed_at).toLocaleString()}
+                </p>
+              </div>
+              <Button type="button" variant="ghost" size="sm" onClick={() => setExpandedId(null)}>Close</Button>
+            </div>
+
+            {activeChanges.length > 0 && (
+              <div className="mt-5">
+                <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate">Fields changed</h4>
+                <div className="flex flex-wrap gap-2">
+                  {activeChanges.map((field) => (
+                    <span key={field} className="rounded-full bg-page px-2 py-0.5 text-xs font-medium text-slate">{humanize(field)}</span>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="mt-5 grid grid-cols-1 gap-4">
+              <div>
+                <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate">Before</h4>
+                <pre className="max-h-64 overflow-auto rounded-lg bg-page p-3 text-xs text-textPrimary">{formatJson(activeLog.old_data)}</pre>
+              </div>
+              <div>
+                <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate">After</h4>
+                <pre className="max-h-64 overflow-auto rounded-lg bg-page p-3 text-xs text-textPrimary">{formatJson(activeLog.new_data)}</pre>
+              </div>
+            </div>
+          </aside>
+        </div>
+      )}
     </AppPage>
   )
 }

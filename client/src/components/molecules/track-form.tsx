@@ -26,8 +26,8 @@ export const TrackForm = forwardRef<HTMLFormElement, TrackFormProps>(
             variant="auth"
             value={value}
             onChange={(e) => onChange(e.target.value)}
-            aria-label="Public tracking code"
-            placeholder="Enter public tracking code"
+            aria-label="Waybill number or tracking code"
+            placeholder="Enter waybill number or tracking code"
             error={error}
             disabled={loading}
             className="w-full"

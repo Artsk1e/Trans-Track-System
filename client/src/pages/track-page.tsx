@@ -101,7 +101,7 @@ export function TrackPage() {
   const handleTrack = async () => {
     const query = trackingCode.trim()
     if (!query) {
-      setError('Enter your public tracking code.')
+      setError('Enter your waybill number or tracking code.')
       setTrackResult(null)
       return
     }
@@ -183,8 +183,8 @@ export function TrackPage() {
         <h3 className="text-h3 font-semibold text-heading">Waybill Not Found</h3>
       </div>
       <p className="text-body text-textMuted">
-        We could not locate a shipment for tracking code <span className="font-medium text-heading">"{notFoundCode}"</span>.
-        Please verify the code and try again.
+        We could not locate a shipment for waybill number or code <span className="font-medium text-heading">"{notFoundCode}"</span>.
+        Please verify the entry and try again.
       </p>
     </div>
   )
@@ -255,7 +255,7 @@ export function TrackPage() {
 
         <AuthCard
           title="Track Your Shipment!"
-          subtitle="Enter the public tracking code provided at booking"
+          subtitle="Enter your waybill number or the tracking code from your booking receipt"
           titleIcon="Ship"
         >
           <TrackForm

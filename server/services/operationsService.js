@@ -1,9 +1,8 @@
 const pool = require('../db');
 const Waybill = require('../models/Waybill');
 const WaybillStatusLog = require('../models/WaybillStatusLog');
-const DriverLocationPing = require('../models/DriverLocationPing');
 
-// Service for OIC Loadmaster Role — orchestrates Waybill transitions and telemetry
+// Service for OIC Loadmaster Role — orchestrates Waybill transitions
 const OicService = {
   async getVoyages(status) {
     // Queries the secure view instead of direct table
@@ -27,12 +26,10 @@ const OicService = {
         w.cargo_sqft,
         w.booked_rooms,
         ws.status_name AS status,
-        w.vehicle_plate AS truck_plate,
-        ta.driver_phone
+        w.vehicle_plate AS truck_plate
       FROM waybills w
       JOIN clients c ON w.shipper_id = c.client_id
       JOIN waybill_statuses ws ON w.current_status_id = ws.status_id
-      LEFT JOIN truck_arrivals ta ON w.waybill_id = ta.waybill_id
       WHERE w.voyage_id = $1
       ORDER BY w.created_at ASC
     `;
@@ -95,28 +92,6 @@ const OicService = {
     } finally {
       client.release();
     }
-  },
-
-  async getActiveDrivers() {
-    // Drivers with their latest telemetry ping (TruckArrival + DriverLocationPing)
-    const query = `
-      SELECT DISTINCT ON (ta.arrival_id)
-        ta.arrival_id,
-        ta.waybill_id,
-        ta.driver_phone,
-        ta.gate_checkin_time,
-        ws.status_name AS status,
-        lp.latitude,
-        lp.longitude,
-        lp.ping_timestamp AS last_ping
-      FROM truck_arrivals ta
-      JOIN waybills w ON ta.waybill_id = w.waybill_id
-      JOIN waybill_statuses ws ON w.current_status_id = ws.status_id
-      LEFT JOIN driver_location_pings lp ON lp.arrival_id = ta.arrival_id
-      ORDER BY ta.arrival_id, lp.ping_timestamp DESC NULLS LAST
-    `;
-    const result = await pool.query(query);
-    return result.rows;
   }
 };
 

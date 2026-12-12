@@ -59,21 +59,4 @@ router.post(
   }
 );
 
-// @route   GET /api/operations/drivers/active
-// @desc    Get drivers with latest telemetry
-// @access  ADMIN
-router.get(
-  '/drivers/active',
-  authenticateToken,
-  authorizeRoles('ADMIN'),
-  async (req, res, next) => {
-    try {
-      const drivers = await OicService.getActiveDrivers();
-      res.json({ success: true, count: drivers.length, data: drivers });
-    } catch (err) {
-      next(err);
-    }
-  }
-);
-
 module.exports = router;

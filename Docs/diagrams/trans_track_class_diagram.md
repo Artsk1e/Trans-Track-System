@@ -47,6 +47,8 @@ classDiagram
         -vessel_name: string
         -total_deck_sqft: number
         -total_cabin_rooms: number
+        -max_cargo_weight_tonnage: number
+        -max_teu_capacity: number
         -status: OperationalStatus
         -is_active: boolean
         +hasAvailableCapacity(sqft, rooms): boolean
@@ -125,24 +127,8 @@ classDiagram
         -arrival_id: number
         -waybill_id: string
         -gate_clerk_id: number
-        -driver_phone: string
-        -temp_gps_token: string
-        -token_expires_at: Date
         -eta_timestamp: Date
         -gate_checkin_time: Date
-        +generateTrackingToken(): string
-        +isTokenValid(): boolean
-    }
-
-    class DriverLocationPing {
-        -ping_id: number
-        -arrival_id: number
-        -ping_type: PingType
-        -latitude: number
-        -longitude: number
-        -raw_sms_text: string
-        -ping_timestamp: Date
-        +processSmsReply(smsText): void
     }
 
     %% RELATIONSHIPS
@@ -156,5 +142,4 @@ classDiagram
     User "1" -- "*" WaybillStatusLog : logged_by
     User "1" -- "*" TruckArrival : processed_by
     Waybill "1" -- "0..1" TruckArrival : tracks
-    TruckArrival "1" *-- "*" DriverLocationPing : tracks_location
 ```

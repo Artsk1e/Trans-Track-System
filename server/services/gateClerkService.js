@@ -18,8 +18,8 @@ const GateClerkService = {
     return result.rows;
   },
 
-  async checkInTruck(waybillId, gateClerkId, driverPhone) {
-    // Atomic check-in: insert truck_arrivals (with GPS token) + update waybill status
+  async checkInTruck(waybillId, gateClerkId) {
+    // Atomic check-in: insert truck_arrivals + update waybill status
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
@@ -38,11 +38,9 @@ const GateClerkService = {
       // Single-entry gate constraint: unique waybill_id in truck_arrivals enforces 1:1
       const arrival = await TruckArrival.create(client, {
         waybill_id: waybill.waybill_id,
-        gate_clerk_id: gateClerkId,
-        driver_phone: driverPhone
+        gate_clerk_id: gateClerkId
       });
 
-      // Generate the expiring GPS/SMS tracking token for the driver
       const newStatusId = (await client.query(
         'SELECT status_id FROM waybill_statuses WHERE status_code = $1',
         ['GATE_CHECKED_IN']
@@ -55,14 +53,6 @@ const GateClerkService = {
       }
 
       await client.query('COMMIT');
-
-      // Token generation after commit; non-fatal (check-in must not fail because of it)
-      try {
-        await arrival.generateTrackingToken();
-      } catch (tokenErr) {
-        console.error('GPS token generation failed:', tokenErr.message);
-      }
-
       return arrival;
     } catch (err) {
       await client.query('ROLLBACK');
@@ -78,18 +68,38 @@ const GateClerkService = {
       throw Object.assign(new Error('Waybill not found'), { statusCode: 404 });
     }
 
+    const normalizedStatus = String(statusCode).toUpperCase();
+
+    // Delivery gate: cargo is never released unless fully paid or on ACCOUNT terms
+    if (normalizedStatus === 'DELIVERED') {
+      const payment = await pool.query(
+        `SELECT ps.payment_code
+         FROM waybills w
+         JOIN payment_statuses ps ON w.payment_status_id = ps.payment_id
+         WHERE w.waybill_id = $1`,
+        [waybillId]
+      );
+      const paymentCode = payment.rows[0]?.payment_code;
+      if (paymentCode !== 'PAID' && waybill.payment_mode !== 'ACCOUNT') {
+        throw Object.assign(
+          new Error('Cannot mark as DELIVERED: payment must be PAID or the waybill must be on ACCOUNT terms.'),
+          { statusCode: 409 }
+        );
+      }
+    }
+
     const statusRes = await pool.query(
       'SELECT status_id FROM waybill_statuses WHERE status_code = $1',
-      [statusCode]
+      [normalizedStatus]
     );
     if (statusRes.rows.length === 0) {
       throw Object.assign(new Error('Invalid status code'), { statusCode: 400 });
     }
 
     await waybill.transitionStatus(
-      statusRes.rows[0].status_id, userId, null, `Status updated to ${statusCode}`
+      statusRes.rows[0].status_id, userId, null, `Status updated to ${normalizedStatus}`
     );
-    return { waybill_id: waybillId, status: statusCode };
+    return { waybill_id: waybillId, status: normalizedStatus };
   },
 
   async updatePaymentStatus(waybillId, paymentStatusCode) {
