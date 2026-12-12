@@ -41,7 +41,7 @@ BEGIN
         END IF;
         
         INSERT INTO audit_logs (table_name, operation, record_id, old_data, new_data, changed_by)
-        VALUES (TG_TABLE_NAME, TG_OP, rec_id, to_jsonb(OLD), NULL, current_user_id);
+        VALUES (TG_TABLE_NAME, TG_OP, rec_id, to_jsonb(OLD) - 'password_hash', NULL, current_user_id);
         RETURN OLD;
         
     ELSIF (TG_OP = 'UPDATE') THEN
@@ -54,7 +54,7 @@ BEGIN
         END IF;
         
         INSERT INTO audit_logs (table_name, operation, record_id, old_data, new_data, changed_by)
-        VALUES (TG_TABLE_NAME, TG_OP, rec_id, to_jsonb(OLD), to_jsonb(NEW), current_user_id);
+        VALUES (TG_TABLE_NAME, TG_OP, rec_id, to_jsonb(OLD) - 'password_hash', to_jsonb(NEW) - 'password_hash', current_user_id);
         RETURN NEW;
         
     ELSIF (TG_OP = 'INSERT') THEN
@@ -67,7 +67,7 @@ BEGIN
         END IF;
         
         INSERT INTO audit_logs (table_name, operation, record_id, old_data, new_data, changed_by)
-        VALUES (TG_TABLE_NAME, TG_OP, rec_id, NULL, to_jsonb(NEW), current_user_id);
+        VALUES (TG_TABLE_NAME, TG_OP, rec_id, NULL, to_jsonb(NEW) - 'password_hash', current_user_id);
         RETURN NEW;
     END IF;
     RETURN NULL;

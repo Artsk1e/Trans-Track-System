@@ -163,3 +163,7 @@ Docs/Trans-Track System.pdf
 
 # Graphify generated outputs (local knowledge graph)
 graphify-out/
+
+# Local credential notes and agent transcripts (never commit)
+Docs/test-credentials.md
+session-*.md
