@@ -33,6 +33,33 @@ UPDATE vessels SET max_cargo_weight_tons = 5000 WHERE vessel_name = 'DEMO RORO V
 UPDATE vessels SET max_cargo_weight_tons = 3500 WHERE vessel_name = 'DEMO Passenger Vessel 2' AND max_cargo_weight_tons = 0;
 UPDATE vessels SET max_cargo_weight_tons = 8000 WHERE vessel_name = 'DEMO Cargo Vessel 3' AND max_cargo_weight_tons = 0;
 
+-- #8 — include resolved shipper and consignee company names in v_gate_clerk_waybills
+CREATE OR REPLACE VIEW v_gate_clerk_waybills AS
+SELECT
+    w.waybill_id,
+    v.voyage_number,
+    v.departure,
+    w.shipper_id,
+    w.consignee_id,
+    ws.status_name AS current_status,
+    ps.payment_name AS payment_status,
+    ps.payment_code AS payment_status_code,
+    w.payment_mode,
+    w.cargo_type,
+    w.cargo_sqft,
+    w.freight_charge,
+    w.vehicle_plate,
+    ta.gate_checkin_time,
+    COALESCE(sc.company_name, sc.contact_person) AS shipper_name,
+    COALESCE(cc.company_name, cc.contact_person) AS consignee_name
+FROM waybills w
+JOIN voyages v ON w.voyage_id = v.voyage_id
+JOIN waybill_statuses ws ON w.current_status_id = ws.status_id
+JOIN payment_statuses ps ON w.payment_status_id = ps.payment_id
+LEFT JOIN truck_arrivals ta ON w.waybill_id = ta.waybill_id
+LEFT JOIN clients sc ON w.shipper_id = sc.client_id
+LEFT JOIN clients cc ON w.consignee_id = cc.client_id;
+
 COMMIT;
 
 -- ============================================================================

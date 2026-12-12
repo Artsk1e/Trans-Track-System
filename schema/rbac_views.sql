@@ -20,12 +20,16 @@ SELECT
     w.cargo_sqft,
     w.freight_charge,
     w.vehicle_plate,
-    ta.gate_checkin_time
+    ta.gate_checkin_time,
+    COALESCE(sc.company_name, sc.contact_person) AS shipper_name,
+    COALESCE(cc.company_name, cc.contact_person) AS consignee_name
 FROM waybills w
 JOIN voyages v ON w.voyage_id = v.voyage_id
 JOIN waybill_statuses ws ON w.current_status_id = ws.status_id
 JOIN payment_statuses ps ON w.payment_status_id = ps.payment_id
-LEFT JOIN truck_arrivals ta ON w.waybill_id = ta.waybill_id;
+LEFT JOIN truck_arrivals ta ON w.waybill_id = ta.waybill_id
+LEFT JOIN clients sc ON w.shipper_id = sc.client_id
+LEFT JOIN clients cc ON w.consignee_id = cc.client_id;
 
 -- 2. VOYAGE OPERATIONS VIEW: Focuses on Voyage planning and loading operations.
 CREATE OR REPLACE VIEW v_voyage_operations AS
