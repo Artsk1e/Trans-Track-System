@@ -1,11 +1,11 @@
 import { AppPage } from '@/layouts/app-page'
 import { VesselSelect } from '@/components/molecules/vessel-select'
-import { StatCard } from '@/components/molecules/stat-card'
 import { DeckOverviewHero } from '@/components/organisms/deck-overview-hero'
 import { AllocatedCargoTable, type AllocatedCargo } from '@/components/organisms/allocated-cargo-table'
 import { CardHeader } from '@/components/molecules/card-header'
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
+import { StatusBadge } from '@/components/ui/status-badge'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '@/contexts/auth-context'
@@ -32,6 +32,41 @@ interface VoyageWaybill {
   status: string
 }
 
+type VoyageStatus = 'SCHEDULED' | 'BOARDING' | 'DEPARTED' | 'ARRIVED'
+
+const VOYAGE_TRANSITIONS: Record<string, { next: VoyageStatus; label: string }> = {
+  SCHEDULED: { next: 'BOARDING', label: 'Start boarding' },
+  BOARDING: { next: 'DEPARTED', label: 'Mark departed' },
+  DEPARTED: { next: 'ARRIVED', label: 'Mark arrived' },
+}
+
+function normalizeStatus(status: string): string {
+  return status.trim().replace(/[\s-]+/g, '_').toUpperCase()
+}
+
+function formatStatus(status: string): string {
+  return normalizeStatus(status)
+    .replace(/_/g, ' ')
+    .toLowerCase()
+    .replace(/\b\w/g, (character) => character.toUpperCase())
+}
+
+function statusBadgeVariant(status: string): 'success' | 'warning' | 'info' | 'default' {
+  switch (normalizeStatus(status)) {
+    case 'SCHEDULED':
+    case 'ARRIVED':
+      return 'success'
+    case 'BOARDING':
+    case 'DELAYED':
+      return 'warning'
+    case 'DEPARTED':
+    case 'IN_TRANSIT':
+      return 'info'
+    default:
+      return 'default'
+  }
+}
+
 function getApiErrorMessage(error: unknown): string {
   if (axios.isAxiosError<{ error?: string; message?: string }>(error)) {
     return error.response?.data?.error || error.response?.data?.message || error.message
@@ -39,26 +74,33 @@ function getApiErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'The request could not be completed.'
 }
 
-function voyageHeroStatus(voyageStatus: string): 'on-schedule' | 'delayed' | 'in-transit' {
-  if (voyageStatus === 'DELAYED') return 'delayed'
-  if (['DEPARTED', 'IN_TRANSIT', 'ARRIVED'].includes(voyageStatus)) return 'in-transit'
+function voyageHeroStatus(voyageStatus: string): 'on-schedule' | 'boarding' | 'delayed' | 'in-transit' | 'arrived' {
+  const status = normalizeStatus(voyageStatus)
+  if (status === 'BOARDING') return 'boarding'
+  if (status === 'DELAYED') return 'delayed'
+  if (status === 'ARRIVED') return 'arrived'
+  if (['DEPARTED', 'IN_TRANSIT'].includes(status)) return 'in-transit'
   return 'on-schedule'
 }
 
 export function DeckAllocationPage() {
   const navigate = useNavigate()
-  const { token } = useAuth()
+  const { token, user } = useAuth()
   const [vessels, setVessels] = useState<VesselRow[]>([])
   const [voyages, setVoyages] = useState<VoyageRow[]>([])
   const [selectedVesselId, setSelectedVesselId] = useState('')
   const [allocations, setAllocations] = useState<AllocatedCargo[]>([])
   const [loading, setLoading] = useState(true)
   const [allocLoading, setAllocLoading] = useState(false)
+  const [allocError, setAllocError] = useState('')
   const [error, setError] = useState('')
   const [selectedWaybills, setSelectedWaybills] = useState<string[]>([])
   const [actionLoading, setActionLoading] = useState(false)
   const [actionError, setActionError] = useState('')
   const [actionNotice, setActionNotice] = useState('')
+  const [statusUpdateLoading, setStatusUpdateLoading] = useState(false)
+  const [statusUpdateError, setStatusUpdateError] = useState('')
+  const [statusUpdateNotice, setStatusUpdateNotice] = useState('')
   const [allocRefreshKey, setAllocRefreshKey] = useState(0)
 
   const load = useCallback(async () => {
@@ -96,11 +138,19 @@ export function DeckAllocationPage() {
   }, [load])
 
   const selectedVessel = vessels.find((vessel) => String(vessel.vessel_id) === selectedVesselId)
-  // Next active voyage for this vessel (the voyages API already orders by departure ascending).
-  const selectedVoyage = voyages.find((voyage) =>
-    voyage.vessel_name === selectedVessel?.vessel_name &&
-    ['SCHEDULED', 'BOARDING', 'DELAYED'].includes(voyage.voyage_status)
-  )
+  const vesselVoyages = voyages.filter((voyage) => voyage.vessel_name === selectedVessel?.vessel_name)
+  const selectedVoyage =
+    vesselVoyages.find((voyage) =>
+      ['SCHEDULED', 'BOARDING', 'DELAYED'].includes(normalizeStatus(voyage.voyage_status))
+    ) ??
+    [...vesselVoyages].reverse().find((voyage) =>
+      ['DEPARTED', 'IN_TRANSIT', 'ARRIVED'].includes(normalizeStatus(voyage.voyage_status))
+    )
+  const selectedVoyageStatus = selectedVoyage ? normalizeStatus(selectedVoyage.voyage_status) : ''
+  const voyageAllowsLoading = ['SCHEDULED', 'BOARDING', 'DELAYED'].includes(selectedVoyageStatus)
+  const voyageIsLocked = Boolean(selectedVoyage && !voyageAllowsLoading)
+  const canManageVoyage = user?.role === 'ADMIN'
+  const nextVoyageTransition = VOYAGE_TRANSITIONS[selectedVoyageStatus]
 
   useEffect(() => {
     const controller = new AbortController()
@@ -108,9 +158,12 @@ export function DeckAllocationPage() {
       setSelectedWaybills([])
       if (!selectedVoyage || !token) {
         setAllocations([])
+        setAllocError('')
+        setAllocLoading(false)
         return
       }
       setAllocLoading(true)
+      setAllocError('')
       try {
         const response = await axios.get<{ data: VoyageWaybill[] }>(
           `${API_BASE_URL}/operations/voyages/${selectedVoyage.voyage_id}/waybills`,
@@ -122,8 +175,11 @@ export function DeckAllocationPage() {
           spaceUsedSqft: Number(waybill.cargo_sqft) || 0,
           status: waybill.status,
         })))
-      } catch {
-        if (!controller.signal.aborted) setAllocations([])
+      } catch (err) {
+        if (!controller.signal.aborted) {
+          setAllocations([])
+          setAllocError(getApiErrorMessage(err))
+        }
       } finally {
         if (!controller.signal.aborted) setAllocLoading(false)
       }
@@ -133,10 +189,47 @@ export function DeckAllocationPage() {
   }, [allocRefreshKey, selectedVoyage, token])
 
   const isLoadable = (status?: string) =>
-    !!status && !['Loaded', 'In Transit', 'Delivered'].includes(status)
+    voyageAllowsLoading &&
+    !!status &&
+    !['LOADED', 'IN_TRANSIT', 'DELIVERED'].includes(normalizeStatus(status))
+
+  const handleAdvanceVoyage = async () => {
+    if (!selectedVoyage || !token || !nextVoyageTransition) return
+
+    setStatusUpdateLoading(true)
+    setStatusUpdateError('')
+    setStatusUpdateNotice('')
+    try {
+      const response = await axios.patch<{
+        success: boolean
+        data?: { voyage_status?: string }
+      }>(
+        `${API_BASE_URL}/master/voyages/${selectedVoyage.voyage_id}`,
+        { voyage_status: nextVoyageTransition.next },
+        { headers: { Authorization: `Bearer ${token}` } }
+      )
+      const updatedStatus = response.data?.data?.voyage_status
+      if (!response.data?.success || !updatedStatus || normalizeStatus(updatedStatus) !== nextVoyageTransition.next) {
+        throw new Error('The server did not confirm the voyage status update.')
+      }
+
+      setVoyages((current) => current.map((voyage) =>
+        voyage.voyage_id === selectedVoyage.voyage_id
+          ? { ...voyage, voyage_status: updatedStatus }
+          : voyage
+      ))
+      setSelectedWaybills([])
+      setStatusUpdateNotice(`${selectedVoyage.voyage_number} is now ${formatStatus(updatedStatus)}.`)
+      setAllocRefreshKey((key) => key + 1)
+    } catch (err) {
+      setStatusUpdateError(getApiErrorMessage(err))
+    } finally {
+      setStatusUpdateLoading(false)
+    }
+  }
 
   const handleLoadSelected = async () => {
-    if (!selectedVoyage || !token || selectedWaybills.length === 0) return
+    if (!selectedVoyage || !voyageAllowsLoading || !canManageVoyage || !token || selectedWaybills.length === 0) return
 
     setActionLoading(true)
     setActionError('')
@@ -162,10 +255,19 @@ export function DeckAllocationPage() {
     }
   }
 
-  const totalSpace = Number(selectedVessel?.total_deck_sqft ?? 0)
-  const remainingSpace = selectedVoyage ? Number(selectedVoyage.remaining_sqft) : totalSpace
-  const usedSpace = Math.max(0, totalSpace - remainingSpace)
-  const usedPercentage = totalSpace > 0 ? Math.round((usedSpace / totalSpace) * 100) : 0
+  const totalSpace = Math.max(0, Number(selectedVessel?.total_deck_sqft ?? 0) || 0)
+  const reportedRemainingSpace = Number(selectedVoyage?.remaining_sqft ?? 0)
+  const remainingSpace = selectedVoyage && Number.isFinite(reportedRemainingSpace)
+    ? Math.max(0, Math.min(totalSpace, reportedRemainingSpace))
+    : 0
+  const usedSpace = selectedVoyage
+    ? Math.max(0, Math.min(totalSpace, totalSpace - remainingSpace))
+    : 0
+  const usedPercentage = selectedVoyage && totalSpace > 0
+    ? Math.round((usedSpace / totalSpace) * 100)
+    : 0
+  const capacityAlert = Boolean(selectedVoyage && voyageAllowsLoading && usedPercentage > 90)
+  const capacityCritical = usedPercentage >= 100
 
   return (
     <AppPage>
@@ -184,7 +286,11 @@ export function DeckAllocationPage() {
               <div className="card-base p-6 lg:w-[280px] flex flex-col justify-center">
                 <VesselSelect
                   value={selectedVesselId}
-                  onChange={setSelectedVesselId}
+                  onChange={(vesselId) => {
+                    setSelectedVesselId(vesselId)
+                    setStatusUpdateError('')
+                    setStatusUpdateNotice('')
+                  }}
                   options={vessels
                     .filter((vessel) => vessel.is_active)
                     .map((vessel) => ({ value: String(vessel.vessel_id), label: vessel.vessel_name }))}
@@ -193,45 +299,119 @@ export function DeckAllocationPage() {
                 />
                 {selectedVoyage && (
                   <p className="mt-3 text-xs text-textMuted">
-                    Next voyage: <span className="font-semibold text-navy">{selectedVoyage.voyage_number}</span>
+                    {voyageAllowsLoading ? 'Next voyage: ' : 'Voyage: '}
+                    <span className="font-semibold text-navy">{selectedVoyage.voyage_number}</span>
                     {' · '}{selectedVoyage.origin_port} to {selectedVoyage.destination_port}
                     {' · '}{formatDeparture(selectedVoyage.departure)}
                   </p>
                 )}
               </div>
 
-              <div className="flex-1 card-base p-6 grid grid-cols-1 md:grid-cols-2 gap-4">
-                <StatCard
-                  icon="Ship"
-                  label="Total Deck Space"
-                  value={loading ? '—' : `${totalSpace.toLocaleString()} sq.ft`}
-                />
-                <StatCard
-                  icon="Box"
-                  label="Remaining Space"
-                  value={loading ? '—' : selectedVoyage ? `${remainingSpace.toLocaleString()} sq.ft` : 'No active voyage'}
-                />
+              <div className="flex-1 card-base p-5 sm:p-6">
+                <div className="grid gap-4 md:grid-cols-2">
+                  <div className="min-w-0 rounded-xl border border-success-bg/30 bg-success-bg/10 p-4 sm:p-5">
+                    <p className="text-sm font-semibold text-slate">Remaining Deck Space</p>
+                    <p className="mt-2 text-3xl font-bold leading-tight text-navy sm:text-4xl" aria-live="polite">
+                      {loading ? '—' : selectedVoyage ? `${remainingSpace.toLocaleString('en-PH')} sq.ft` : 'No active voyage'}
+                    </p>
+                    <p className="mt-2 text-sm text-textMuted">
+                      {selectedVoyage
+                        ? voyageIsLocked
+                          ? 'Loading is locked for this voyage.'
+                          : 'Available for this voyage.'
+                        : 'Schedule a voyage to make deck space available.'}
+                    </p>
+                  </div>
+
+                  <div className="min-w-0 rounded-xl bg-page p-4 sm:p-5">
+                    <p className="text-sm font-semibold text-slate">Deck Utilization</p>
+                    <p className="mt-2 text-2xl font-bold text-heading">
+                      {loading || !selectedVoyage ? '—' : `${usedPercentage}% Used`}
+                    </p>
+                    <p className="mt-1 text-sm text-textMuted">
+                      {selectedVoyage
+                        ? `${usedSpace.toLocaleString('en-PH')} / ${totalSpace.toLocaleString('en-PH')} sq.ft used`
+                        : `Total vessel capacity: ${totalSpace.toLocaleString('en-PH')} sq.ft`}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="mt-5">
+                  <div
+                    className="h-3 w-full overflow-hidden rounded-full bg-page"
+                    role="progressbar"
+                    aria-label="Deck space utilization"
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={selectedVoyage ? usedPercentage : 0}
+                  >
+                    <div
+                      className={`h-full rounded-full transition-all duration-500 ease-out ${capacityAlert ? capacityCritical ? 'bg-error' : 'bg-warning' : 'bg-brandYellow'}`}
+                      style={{ width: `${selectedVoyage ? usedPercentage : 0}%` }}
+                    />
+                  </div>
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-textMuted">
+                    <span>{usedSpace.toLocaleString('en-PH')} sq.ft used</span>
+                    <span>{totalSpace.toLocaleString('en-PH')} sq.ft total</span>
+                    {capacityAlert && (
+                      <StatusBadge
+                        variant={capacityCritical ? 'default' : 'warning'}
+                        className={capacityCritical ? 'bg-error text-white' : ''}
+                      >
+                        Capacity Critical
+                      </StatusBadge>
+                    )}
+                  </div>
+                </div>
               </div>
             </div>
 
-            {/* Capacity Progress Bar */}
-            <div className="card-base p-6">
-              <div className="flex items-center justify-between mb-2">
-                <h3 className="text-sm font-semibold text-slate uppercase tracking-wider">Deck Capacity</h3>
-                <span className="text-sm font-bold text-navy">{usedPercentage}% Used</span>
+            {selectedVoyage && (
+              <div className="card-base flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-slate">Voyage lifecycle</p>
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <StatusBadge variant={statusBadgeVariant(selectedVoyageStatus)}>
+                      {formatStatus(selectedVoyageStatus)}
+                    </StatusBadge>
+                    <span className="text-sm text-textMuted">
+                      {selectedVoyage.voyage_number}: {selectedVoyage.origin_port} to {selectedVoyage.destination_port}
+                    </span>
+                  </div>
+                </div>
+                {canManageVoyage && nextVoyageTransition && (
+                  <Button
+                    type="button"
+                    loading={statusUpdateLoading}
+                    disabled={statusUpdateLoading}
+                    onClick={() => void handleAdvanceVoyage()}
+                  >
+                    {nextVoyageTransition.label}
+                  </Button>
+                )}
               </div>
-              <div className="w-full h-3 bg-page rounded-full overflow-hidden">
-                <div
-                  className="h-full bg-brandYellow transition-all duration-500 ease-out rounded-full"
-                  style={{ width: `${usedPercentage}%` }}
-                />
+            )}
+
+            {statusUpdateError && (
+              <div className="rounded-lg border border-error/30 bg-error/5 p-3 text-sm text-error" role="alert">
+                {statusUpdateError}
               </div>
-              <div className="flex justify-between mt-2 text-xs text-textMuted">
-                <span>0 sq.ft</span>
-                <span>{usedSpace.toLocaleString()} sq.ft used</span>
-                <span>{totalSpace.toLocaleString()} sq.ft total</span>
-              </div>
-            </div>
+            )}
+            {statusUpdateNotice && (
+              <p className="rounded-lg border border-success-bg bg-success-bg/20 p-3 text-sm text-success-text" role="status">
+                {statusUpdateNotice}
+              </p>
+            )}
+
+            {voyageIsLocked && (
+              <p className="rounded-lg border border-warning/40 bg-warning/10 p-4 text-sm text-heading" role="status">
+                {selectedVoyageStatus === 'DEPARTED' || selectedVoyageStatus === 'IN_TRANSIT'
+                  ? 'This voyage is in transit. Cargo loading is locked; the next scheduled voyage starts at full vessel capacity.'
+                  : selectedVoyageStatus === 'ARRIVED'
+                    ? 'This voyage has arrived. Cargo loading is locked; schedule a new voyage to start at full vessel capacity.'
+                    : 'This voyage is cancelled. Cargo loading is locked.'}
+              </p>
+            )}
 
             {/* Deck Overview */}
             <div className="space-y-2">
@@ -255,18 +435,20 @@ export function DeckAllocationPage() {
               <CardHeader
                 icon="Truck"
                 title="ALLOCATED CARGO"
-                className="px-0 py-2"
+                className="flex-col items-start gap-3 px-0 py-2 sm:flex-row sm:items-center sm:justify-between"
                 action={
-                  <div className="flex items-center gap-2">
-                    <Button
-                      type="button"
-                      size="sm"
-                      onClick={() => void handleLoadSelected()}
-                      loading={actionLoading}
-                      disabled={actionLoading || selectedWaybills.length === 0}
-                    >
-                      Load selected ({selectedWaybills.length})
-                    </Button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {canManageVoyage && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => void handleLoadSelected()}
+                        loading={actionLoading}
+                        disabled={actionLoading || !voyageAllowsLoading || selectedWaybills.length === 0}
+                      >
+                        Load selected ({selectedWaybills.length})
+                      </Button>
+                    )}
                     <Button variant="ghost" size="sm" className="text-gold-link font-semibold" onClick={() => navigate('/waybills')}>
                       View all
                       <Icon name="ChevronRight" size="sm" className="ml-1" aria-hidden="true" />
@@ -284,22 +466,37 @@ export function DeckAllocationPage() {
                   {actionNotice}
                 </p>
               )}
-              <AllocatedCargoTable
-                allocations={allocations}
-                loading={allocLoading}
-                emptyMessage={selectedVoyage ? 'No cargo allocated to this voyage yet.' : 'Select a vessel with an upcoming voyage.'}
-                onWaybillClick={(waybillNo) => navigate(`/waybills?search=${encodeURIComponent(waybillNo)}`)}
-                selection={{
-                  selected: selectedWaybills,
-                  onToggle: (waybillNo) =>
-                    setSelectedWaybills((current) =>
-                      current.includes(waybillNo)
-                        ? current.filter((id) => id !== waybillNo)
-                        : [...current, waybillNo]
-                    ),
-                  isSelectable: (allocation) => isLoadable(allocation.status),
-                }}
-              />
+              {allocError ? (
+                <div className="rounded-xl border border-error/30 bg-error/5 p-5" role="alert">
+                  <p className="text-sm text-textPrimary">Could not load cargo allocations: {allocError}</p>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    className="mt-3"
+                    onClick={() => setAllocRefreshKey((key) => key + 1)}
+                  >
+                    Retry
+                  </Button>
+                </div>
+              ) : (
+                <AllocatedCargoTable
+                  allocations={allocations}
+                  loading={allocLoading}
+                  emptyMessage={selectedVoyage ? 'No cargo allocated to this voyage yet.' : 'Select a vessel with an upcoming voyage.'}
+                  onWaybillClick={(waybillNo) => navigate(`/waybills?search=${encodeURIComponent(waybillNo)}`)}
+                  selection={canManageVoyage ? {
+                    selected: selectedWaybills,
+                    onToggle: (waybillNo) =>
+                      setSelectedWaybills((current) =>
+                        current.includes(waybillNo)
+                          ? current.filter((id) => id !== waybillNo)
+                          : [...current, waybillNo]
+                      ),
+                    isSelectable: (allocation) => isLoadable(allocation.status),
+                  } : undefined}
+                />
+              )}
             </div>
           </>
         )}
