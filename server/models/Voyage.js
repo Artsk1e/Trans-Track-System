@@ -20,6 +20,16 @@ class Voyage extends BaseAuditEntity {
     return r.rows[0] ? new Voyage(r.rows[0]) : null;
   }
 
+  static async hasOngoingVoyage(vesselId) {
+    const r = await pool.query(
+      `SELECT voyage_id, voyage_number, voyage_status FROM voyages
+       WHERE vessel_id = $1 AND voyage_status IN ('SCHEDULED', 'BOARDING', 'DEPARTED')
+       LIMIT 1`,
+      [vesselId]
+    );
+    return r.rows[0] || null;
+  }
+
   // New voyages always start at full vessel capacity (deduction baseline)
   static async create({ vessel_id, origin_port_id, destination_port_id, voyage_number, departure, estimated_arrival }) {
     const r = await pool.query(

@@ -36,7 +36,15 @@ const MasterService = {
 
   // VOYAGES ---------------------------------------------------------------
   listVoyages: () => Voyage.all(),
-  createVoyage: (data) => Voyage.create(data),
+  async createVoyage(data) {
+    const ongoing = await Voyage.hasOngoingVoyage(data.vessel_id);
+    if (ongoing) {
+      const err = new Error(`Vessel already has an ongoing voyage (${ongoing.voyage_number} - ${ongoing.voyage_status}). It must be completed (ARRIVED) or cancelled before scheduling a new one.`);
+      err.status = 400;
+      throw err;
+    }
+    return Voyage.create(data);
+  },
   async updateVoyage(id, fields) {
     const voyage = await Voyage.find(id);
     if (!voyage) return null;
