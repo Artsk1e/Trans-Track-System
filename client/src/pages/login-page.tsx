@@ -20,25 +20,18 @@ export function LoginPage() {
 
   if (user) return <Navigate to={HOME_BY_ROLE[getFrontendRole(user.role)]} replace />
 
-  // Quick login: performs a REAL API login with the seeded test accounts
-  // (Docs/test-credentials.md) so the session has a valid token and data loads.
+  // Quick fill: populates the username & password fields with authorized
+  // seeded test credentials so the user can review and press Sign In manually.
   const QUICK_ACCOUNTS = {
     exec: { username: 'exec', password: 'Tt-Xe9k2mQp4Rw7' },
     admin: { username: 'admin', password: 'Tt-bNqaT3Q85mwU' },
   } as const
 
-  const handleQuickLogin = async (key: keyof typeof QUICK_ACCOUNTS) => {
+  const handleQuickFill = (key: keyof typeof QUICK_ACCOUNTS) => {
     const account = QUICK_ACCOUNTS[key]
     setError('')
-    setLoading(true)
-    try {
-      const result = await login(account.username, account.password)
-      navigate(HOME_BY_ROLE[result.frontendRole], { replace: true })
-    } catch {
-      setError('Quick login failed — is the backend running?')
-    } finally {
-      setLoading(false)
-    }
+    setUsername(account.username)
+    setPassword(account.password)
   }
 
   // Already logged in: go straight to the right home page.
@@ -135,15 +128,15 @@ export function LoginPage() {
 
           <div className="mt-6 border-t border-white/10 pt-6">
             <p className="mb-3 text-center text-xs font-semibold uppercase tracking-[0.18em] text-white/40">
-              Quick login (temporary)
+              Quick fill credentials (temporary)
             </p>
             <div className="grid grid-cols-2 gap-3">
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                loading={loading}
-                onClick={() => void handleQuickLogin('exec')}
+                disabled={loading}
+                onClick={() => handleQuickFill('exec')}
                 className="border-white/15 bg-white/5 text-xs text-white hover:border-white/25 hover:bg-white/15"
               >
                 Executive
@@ -152,8 +145,8 @@ export function LoginPage() {
                 type="button"
                 variant="outline"
                 size="sm"
-                loading={loading}
-                onClick={() => void handleQuickLogin('admin')}
+                disabled={loading}
+                onClick={() => handleQuickFill('admin')}
                 className="border-white/15 bg-white/5 text-xs text-white hover:border-white/25 hover:bg-white/15"
               >
                 Admin
