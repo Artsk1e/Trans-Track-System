@@ -55,11 +55,12 @@ CREATE TABLE ports (
 
 CREATE TABLE vessels (
     vessel_id SERIAL PRIMARY KEY,
-    capacity INT NOT NULL,
+    capacity INT NOT NULL, -- LEGACY passenger capacity; retired from the UI/API
     vessel_type vessel_type_enum NOT NULL,
     vessel_name VARCHAR(100) NOT NULL UNIQUE,
     total_deck_sqft DECIMAL(10,2) NOT NULL,
-    total_cabin_rooms INT NOT NULL,
+    max_cargo_weight_tons DECIMAL(10,2) NOT NULL DEFAULT 0,
+    total_cabin_rooms INT NOT NULL DEFAULT 0, -- LEGACY; retired from the UI/API
     status vessel_status_enum NOT NULL DEFAULT 'ACTIVE',
     is_active BOOLEAN NOT NULL DEFAULT TRUE
 );

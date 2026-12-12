@@ -14,10 +14,10 @@ INSERT INTO ports (port_code, port_name, city, province) VALUES
 ON CONFLICT (port_code) DO NOTHING;
 
 -- Vessels (DEMO fleet) ---------------------------------------------------
-INSERT INTO vessels (capacity, vessel_type, vessel_name, total_deck_sqft, total_cabin_rooms) VALUES
-    (50, 'RORO', 'DEMO RORO Vessel 1', 24000, 60),
-    (80, 'PASSENGER_CARGO', 'DEMO Passenger Vessel 2', 18500, 120),
-    (100, 'CARGO_ONLY', 'DEMO Cargo Vessel 3', 30000, 0)
+INSERT INTO vessels (capacity, vessel_type, vessel_name, total_deck_sqft, total_cabin_rooms, max_cargo_weight_tons) VALUES
+    (50, 'RORO', 'DEMO RORO Vessel 1', 24000, 60, 5000),
+    (80, 'PASSENGER_CARGO', 'DEMO Passenger Vessel 2', 18500, 120, 3500),
+    (100, 'CARGO_ONLY', 'DEMO Cargo Vessel 3', 30000, 0, 8000)
 ON CONFLICT DO NOTHING;
 
 -- Clients (DEMO) ----------------------------------------------------------

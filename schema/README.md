@@ -20,7 +20,7 @@ The underlying PostgreSQL database schema is meticulously structured across **11
 
 ### A. Master Reference Tables
 - **`ports`**: Stores port terminals (`ILG`, `CEB`) across the shipping route.
-- **`vessels`**: Defines physical ship specifications, capacity limits, total deck space (`total_deck_sqft`), and cabin accommodations (`total_cabin_rooms`).
+- **`vessels`**: Defines physical ship specifications, cargo capability — total deck space (`total_deck_sqft`) and max payload tons (`max_cargo_weight_tons`). Legacy passenger fields (`capacity`, `total_cabin_rooms`) remain in the schema but are retired from the API and UI.
 - **`payment_statuses`**: Standardizes payment codes (`UNPAID`, `PAID`, `PARTIAL`, `REFUNDED`).
 - **`waybill_statuses`**: Controls valid operational lifecycle steps and client progress bar ordering (`sequence_order` 1 to 7).
 

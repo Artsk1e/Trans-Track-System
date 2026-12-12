@@ -51,14 +51,14 @@ router.get('/vessels', authorizeRoles(...OPERATIONS_STAFF), async (req, res, nex
 
 router.post('/vessels', authorizeRoles(...ADMIN_ONLY), async (req, res, next) => {
   try {
-    const { capacity, vessel_type, vessel_name, total_deck_sqft, total_cabin_rooms } = req.body;
-    if (!['PASSENGER_CARGO', 'CARGO_ONLY', 'RORO'].includes(vessel_type) || !vessel_name || total_deck_sqft == null || total_cabin_rooms == null) {
+    const { vessel_type, vessel_name, total_deck_sqft, max_cargo_weight_tons } = req.body;
+    if (!['PASSENGER_CARGO', 'CARGO_ONLY', 'RORO'].includes(vessel_type) || !vessel_name || total_deck_sqft == null) {
       return res.status(400).json({
         success: false,
-        error: 'vessel_type (PASSENGER_CARGO|CARGO_ONLY|RORO), vessel_name, total_deck_sqft and total_cabin_rooms are required.'
+        error: 'vessel_type (PASSENGER_CARGO|CARGO_ONLY|RORO), vessel_name and total_deck_sqft are required.'
       });
     }
-    const vessel = await MasterService.createVessel({ capacity: capacity || 0, vessel_type, vessel_name, total_deck_sqft, total_cabin_rooms, status: req.body.status });
+    const vessel = await MasterService.createVessel({ vessel_type, vessel_name, total_deck_sqft, max_cargo_weight_tons, status: req.body.status });
     res.status(201).json({ success: true, data: vessel, message: 'Vessel created' });
   } catch (e) { next(e); }
 });

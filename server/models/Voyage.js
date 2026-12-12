@@ -4,7 +4,9 @@ const pool = require('../db');
 class Voyage extends BaseAuditEntity {
   static async all() {
     const r = await pool.query(`
-      SELECT v.*, ves.vessel_name, p1.port_name AS origin_port, p2.port_name AS destination_port
+      SELECT v.*, ves.vessel_name,
+             p1.port_name AS origin_port, p1.port_code AS origin_port_code,
+             p2.port_name AS destination_port, p2.port_code AS destination_port_code
       FROM voyages v
       JOIN vessels ves ON v.vessel_id = ves.vessel_id
       JOIN ports p1 ON v.origin_port_id = p1.port_id
