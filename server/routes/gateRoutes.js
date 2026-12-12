@@ -10,7 +10,7 @@ const router = express.Router();
 router.get(
   '/waybills',
   authenticateToken,
-  authorizeRoles('ADMIN', 'GATE_CLERK'),
+  authorizeRoles('ADMIN'),
   async (req, res, next) => {
     try {
       const waybills = await GateClerkService.getWaybills(req.query.status);
@@ -27,7 +27,7 @@ router.get(
 router.post(
   '/check-in',
   authenticateToken,
-  authorizeRoles('ADMIN', 'GATE_CLERK'),
+  authorizeRoles('ADMIN'),
   async (req, res, next) => {
     try {
       const { waybill_id } = req.body;
@@ -58,7 +58,7 @@ router.post(
 router.patch(
   '/waybills/:id/status',
   authenticateToken,
-  authorizeRoles('ADMIN', 'GATE_CLERK'),
+  authorizeRoles('ADMIN'),
   async (req, res, next) => {
     try {
       const { status } = req.body;
@@ -82,14 +82,14 @@ router.patch(
 router.patch(
   '/waybills/:id/payment',
   authenticateToken,
-  authorizeRoles('ADMIN', 'GATE_CLERK'),
+  authorizeRoles('ADMIN'),
   async (req, res, next) => {
     try {
       const { payment_status } = req.body;
       if (!payment_status) {
         return res.status(400).json({ success: false, error: 'payment_status is required.' });
       }
-      const updated = await GateClerkService.updatePaymentStatus(req.params.id, payment_status);
+      const updated = await GateClerkService.updatePaymentStatus(req.params.id, payment_status, req.user.user_id);
       res.json({ success: true, message: 'Payment status updated', data: updated });
     } catch (err) {
       if (err.statusCode) {

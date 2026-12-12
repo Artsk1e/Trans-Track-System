@@ -39,6 +39,31 @@ const PublicService = {
     );
 
     return { ...result.rows[0], status_history: history.rows };
+  },
+
+  // Public upcoming/active vessel schedules (no sensitive data, no auth required)
+  async getPublicVoyages() {
+    const result = await pool.query(
+      `SELECT
+         v.voyage_id,
+         v.voyage_number,
+         ves.vessel_name,
+         p1.port_name AS origin_port,
+         p1.port_code AS origin_port_code,
+         p2.port_name AS destination_port,
+         p2.port_code AS destination_port_code,
+         v.departure,
+         v.estimated_arrival,
+         v.voyage_status,
+         v.remaining_sqft
+       FROM voyages v
+       JOIN vessels ves ON v.vessel_id = ves.vessel_id
+       JOIN ports p1 ON v.origin_port_id = p1.port_id
+       JOIN ports p2 ON v.destination_port_id = p2.port_id
+       WHERE v.voyage_status <> 'CANCELLED'
+       ORDER BY v.departure ASC`
+    );
+    return result.rows;
   }
 };
 

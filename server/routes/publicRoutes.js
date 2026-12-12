@@ -19,4 +19,16 @@ router.get('/waybills/:query', async (req, res, next) => {
   }
 });
 
+// @route   GET /api/public/voyages
+// @desc    Public upcoming and active vessel schedules (no auth)
+// @access  Public
+router.get('/voyages', async (req, res, next) => {
+  try {
+    const voyages = await PublicService.getPublicVoyages();
+    res.json({ success: true, count: voyages.length, data: voyages });
+  } catch (err) {
+    next(err);
+  }
+});
+
 module.exports = router;

@@ -6,11 +6,11 @@ const router = express.Router();
 
 // @route   POST /api/waybills
 // @desc    Generate a waybill: auto-deducts voyage capacity atomically
-// @access  GATE_CLERK, ADMIN
+// @access  ADMIN (legacy GATE_CLERK aliased in authMiddleware)
 router.post(
   '/',
   authenticateToken,
-  authorizeRoles('GATE_CLERK', 'ADMIN'),
+  authorizeRoles('ADMIN'),
   async (req, res, next) => {
     try {
       const {
@@ -29,6 +29,9 @@ router.post(
       }
       if (cargo_sqft <= 0) {
         return res.status(400).json({ success: false, error: 'cargo_sqft must be greater than 0.' });
+      }
+      if (String(shipper_id) === String(consignee_id)) {
+        return res.status(400).json({ success: false, error: 'Shipper and consignee must be different companies.' });
       }
       if (booked_rooms != null && booked_rooms < 0) {
         return res.status(400).json({ success: false, error: 'booked_rooms cannot be negative.' });
@@ -67,11 +70,11 @@ router.post(
 
 // @route   POST /api/waybills/:id/cancel
 // @desc    Cancel a BOOKED waybill: restores voyage capacity atomically
-// @access  GATE_CLERK, ADMIN
+// @access  ADMIN (legacy GATE_CLERK aliased in authMiddleware)
 router.post(
   '/:id/cancel',
   authenticateToken,
-  authorizeRoles('GATE_CLERK', 'ADMIN'),
+  authorizeRoles('ADMIN'),
   async (req, res, next) => {
     try {
       const result = await engine.cancelWaybill(req.params.id, req.user.user_id);

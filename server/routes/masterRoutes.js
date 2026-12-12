@@ -7,7 +7,8 @@ const router = express.Router();
 // All master-data routes are protected
 router.use(authenticateToken);
 
-const OPERATIONS_STAFF = ['GATE_CLERK', 'ADMIN'];
+// Legacy GATE_CLERK tokens are normalized to ADMIN in authMiddleware
+const OPERATIONS_STAFF = ['ADMIN'];
 const ADMIN_ONLY = ['ADMIN'];
 
 // ---------------------------------------------------------------------------
