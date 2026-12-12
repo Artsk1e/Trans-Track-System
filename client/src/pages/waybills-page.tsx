@@ -95,9 +95,38 @@ interface GateWaybill {
   gate_checkin_time: string | null
 }
 
+const CARGO_TYPE_LABELS: Record<string, string> = {
+  ROLLING_CARGO: 'Rolling cargo',
+  LOOSE_CARGO: 'Loose cargo',
+  CONTAINER: 'Container',
+}
+
+function formatCargoType(value: string): string {
+  if (!value) return '—'
+  return CARGO_TYPE_LABELS[value] ?? value.replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, (character) => character.toUpperCase())
+}
+
+function formatSqft(value: number | string): string {
+  const amount = Number(value)
+  return Number.isFinite(amount) ? `${amount.toLocaleString('en-PH')} sq.ft` : '—'
+}
+
+function formatPeso(value: number | string): string {
+  const amount = Number(value)
+  return Number.isFinite(amount)
+    ? `₱${amount.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+    : '—'
+}
+
 const gateWaybillColumns: DataTableColumn<GateWaybill>[] = [
   { key: 'waybill_id', header: 'Waybill No.' },
   { key: 'voyage_number', header: 'Voyage' },
+  {
+    key: 'cargo_type',
+    header: 'Cargo',
+    render: (row) => `${formatCargoType(row.cargo_type)} · ${formatSqft(row.cargo_sqft)}`,
+  },
+  { key: 'freight_charge', header: 'Freight', render: (row) => formatPeso(row.freight_charge) },
   {
     key: 'departure',
     header: 'Departure',
@@ -251,6 +280,24 @@ export function WaybillsPage() {
   }, [reloadKey, token])
 
   useEffect(() => {
+    if (!token) return
+    const controller = new AbortController()
+    const loadClients = async () => {
+      try {
+        const response = await axios.get<{ data: BookingClient[] }>(
+          `${API_BASE_URL}/master/clients`,
+          { headers: { Authorization: `Bearer ${token}` }, signal: controller.signal }
+        )
+        if (Array.isArray(response.data?.data)) setBookingClients(response.data.data)
+      } catch {
+        if (!controller.signal.aborted) setBookingClients([])
+      }
+    }
+    void loadClients()
+    return () => controller.abort()
+  }, [bookingOptionsRetryKey, token])
+
+  useEffect(() => {
     if (!showNewWaybillDialog) return
     const controller = new AbortController()
 
@@ -268,14 +315,13 @@ export function WaybillsPage() {
           headers: { Authorization: `Bearer ${token}` },
           signal: controller.signal,
         }
-        const [clientsResponse, voyagesResponse] = await Promise.all([
-          axios.get<{ data: BookingClient[] }>(`${API_BASE_URL}/master/clients`, config),
-          axios.get<{ data: BookingVoyage[] }>(`${API_BASE_URL}/master/voyages`, config),
-        ])
-        if (!Array.isArray(clientsResponse.data?.data) || !Array.isArray(voyagesResponse.data?.data)) {
+        const voyagesResponse = await axios.get<{ data: BookingVoyage[] }>(
+          `${API_BASE_URL}/master/voyages`,
+          config
+        )
+        if (!Array.isArray(voyagesResponse.data?.data)) {
           throw new Error('The server returned invalid booking options.')
         }
-        setBookingClients(clientsResponse.data.data)
         setBookingVoyages(voyagesResponse.data.data)
       } catch (error) {
         if (controller.signal.aborted) return
@@ -310,6 +356,13 @@ export function WaybillsPage() {
     label: `${voyage.voyage_number} · ${voyage.vessel_name} · ${voyage.origin_port} to ${voyage.destination_port}`,
   }))
   const selectedVoyage = bookableVoyages.find((voyage) => String(voyage.voyage_id) === form.voyageId)
+  const clientNameById = useMemo(() => {
+    const names = new Map<string, string>()
+    for (const client of bookingClients) {
+      names.set(String(client.client_id), client.company_name || client.contact_person)
+    }
+    return names
+  }, [bookingClients])
 
   const handleSearch = () => {
     setAppliedQuery(waybillValue.trim())
@@ -326,6 +379,12 @@ export function WaybillsPage() {
   const page = Math.min(currentPage, totalPages)
   const pageRows = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
   const nextStatus = selected ? NEXT_STATUS[selected.current_status] : undefined
+  const paymentBlocksDelivery = Boolean(
+    selected &&
+    nextStatus?.code === 'DELIVERED' &&
+    selected.payment_status_code !== 'PAID' &&
+    selected.payment_mode !== 'ACCOUNT'
+  )
 
   const updateForm = (field: FormField, value: string) => {
     setForm((prev) => ({ ...prev, [field]: value }))
@@ -436,9 +495,7 @@ export function WaybillsPage() {
     try {
       const response = await axios.post<{
         success: boolean
-        data?: {
-          waybill_id: string
-        }
+        data?: { waybill_id: string }
       }>(`${API_BASE_URL}/gate/check-in`, {
         waybill_id: selected.waybill_id,
       }, {
@@ -493,6 +550,10 @@ export function WaybillsPage() {
     if (!selected) return
     const next = NEXT_STATUS[selected.current_status]
     if (!next) return
+    if (next.code === 'DELIVERED' && selected.payment_status_code !== 'PAID' && selected.payment_mode !== 'ACCOUNT') {
+      setStatusError('Collect the balance or set the payment mode to Account before marking this waybill Delivered.')
+      return
+    }
     if (!token) {
       setStatusError('Your session is missing. Please sign in again.')
       return
@@ -780,10 +841,16 @@ export function WaybillsPage() {
                 <dd><StatusBadge variant={gateStatusVariant(selected.current_status)}>{selected.current_status}</StatusBadge></dd>
                 <dt className="text-textMuted">Departure</dt>
                 <dd className="font-medium text-heading">{formatDateTime(selected.departure)}</dd>
-                <dt className="text-textMuted">Shipper ID</dt>
-                <dd className="font-medium text-heading">{selected.shipper_id}</dd>
-                <dt className="text-textMuted">Consignee ID</dt>
-                <dd className="font-medium text-heading">{selected.consignee_id}</dd>
+                <dt className="text-textMuted">Shipper</dt>
+                <dd className="font-medium text-heading">{clientNameById.get(String(selected.shipper_id)) || `Client #${selected.shipper_id}`}</dd>
+                <dt className="text-textMuted">Consignee</dt>
+                <dd className="font-medium text-heading">{clientNameById.get(String(selected.consignee_id)) || `Client #${selected.consignee_id}`}</dd>
+                <dt className="text-textMuted">Cargo Type</dt>
+                <dd className="font-medium text-heading">{formatCargoType(selected.cargo_type)}</dd>
+                <dt className="text-textMuted">Space Used</dt>
+                <dd className="font-medium text-heading">{formatSqft(selected.cargo_sqft)}</dd>
+                <dt className="text-textMuted">Freight Charge</dt>
+                <dd className="font-medium text-heading">{formatPeso(selected.freight_charge)}</dd>
                 <dt className="text-textMuted">Vehicle</dt>
                 <dd className="font-medium text-heading">{selected.vehicle_plate || '—'}</dd>
                 <dt className="text-textMuted">Gate Check-in</dt>
@@ -822,16 +889,21 @@ export function WaybillsPage() {
                 </p>
               )}
               {nextStatus && (
-                <div className="mt-4">
+                <div className="mt-4 space-y-2">
                   <Button
                     type="button"
                     variant="primary"
                     onClick={() => void handleAdvanceStatus()}
                     loading={statusUpdating}
-                    disabled={statusUpdating || cancelling}
+                    disabled={statusUpdating || cancelling || paymentBlocksDelivery}
                   >
                     Move to {nextStatus.label}
                   </Button>
+                  {paymentBlocksDelivery && (
+                    <p className="text-sm text-error" role="note">
+                      Payment must be settled, or the payment mode set to Account, before marking this waybill Delivered.
+                    </p>
+                  )}
                 </div>
               )}
               {selected.current_status === 'Booked' && !selected.gate_checkin_time && (

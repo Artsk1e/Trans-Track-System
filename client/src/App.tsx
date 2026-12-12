@@ -19,8 +19,8 @@ function App() {
       <Route path="/track/:token" element={<Navigate to="/track" replace />} />
       <Route path="/schedule" element={<SchedulePage />} />
 
-      {/* Operations: admin (GATE_CLERK kept as legacy alias) */}
-      <Route element={<ProtectedRoute allowedRoles={['ADMIN', 'GATE_CLERK']} />}>
+      {/* Operations: admins (legacy GATE_CLERK accounts alias to admin) */}
+      <Route element={<ProtectedRoute allowedRoles={['ADMIN']} />}>
         <Route path="/waybills" element={<WaybillsPage />} />
       </Route>
 

@@ -281,6 +281,14 @@ export function DeckAllocationPage() {
 
         {!error && (
           <>
+            {voyageIsLocked && selectedVoyage && (
+              <div className="rounded-xl border border-warning/40 bg-warning/10 p-4 text-sm" role="status">
+                <p className="font-semibold text-heading">Voyage in transit — deck allocation locked</p>
+                <p className="mt-1 text-textMuted">
+                  {selectedVoyage.voyage_number} has departed, so cargo can no longer be loaded. The manifest is read-only.
+                </p>
+              </div>
+            )}
             {/* Top Row: Vessel Select + Summary Stats */}
             <div className="flex flex-col lg:flex-row gap-4">
               <div className="card-base p-6 lg:w-[280px] flex flex-col justify-center">

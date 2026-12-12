@@ -30,8 +30,9 @@ const getStoredUser = (): User | null => {
   }
 }
 
-// Keep UI authorization aligned with the backend's three distinct roles.
-export const getFrontendRole = (backendRole: User['role']): FrontendRole => backendRole
+// Consolidate roles in the UI: legacy GATE_CLERK accounts operate as ADMIN.
+export const getFrontendRole = (backendRole: User['role']): FrontendRole =>
+  backendRole === 'GATE_CLERK' ? 'ADMIN' : backendRole
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [token, setToken] = useState<string | null>(() => getStoredToken())

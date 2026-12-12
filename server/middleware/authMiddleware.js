@@ -21,10 +21,15 @@ const authenticateToken = (req, res, next) => {
 // Middleware to authorize based on user roles
 const authorizeRoles = (...allowedRoles) => {
   return (req, res, next) => {
-    if (!req.user || !allowedRoles.includes(req.user.role)) {
+    if (!req.user) {
+      return res.status(403).json({ success: false, error: 'Access forbidden. No authenticated user.' });
+    }
+    // Backward-compatible alias: legacy GATE_CLERK accounts operate as ADMIN
+    const effectiveRole = req.user.role === 'GATE_CLERK' ? 'ADMIN' : req.user.role;
+    if (!allowedRoles.includes(effectiveRole)) {
       return res.status(403).json({ 
         success: false, 
-        error: `Access forbidden. Role '${req.user?.role}' is not authorized for this action.` 
+        error: `Access forbidden. Role '${req.user.role}' is not authorized for this action.` 
       });
     }
     next();

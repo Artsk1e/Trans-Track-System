@@ -22,7 +22,7 @@ interface AuditLog {
 }
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api'
-const sensitiveField = /^(password_hash|public_tracking_code|temp_gps_token)$/i
+const sensitiveField = /^(password_hash|public_tracking_code)$/i
 
 // Raw trigger rows become the business events the branch office talks about.
 const EVENT_LABELS: Record<string, { label: string; variant: 'success' | 'info' | 'warning' }> = {

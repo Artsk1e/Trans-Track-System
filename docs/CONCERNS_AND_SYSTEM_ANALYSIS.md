@@ -7,6 +7,7 @@
 
 ## 📑 Table of Contents
 0. [Master Issues, Decisions & Status Summary Table](#0-master-issues-decisions--status-summary-table)
+0.1 [Progress Update (2026-12-12)](#01-progress-update-2026-12-12)
 1. [Core Roles & Access Control: Admin vs. Clerk vs. Exec](#1-core-roles--access-control-admin-vs-clerk-vs-exec)
 2. [Driver Phone, GPS Telemetry & SMS Tracking Removal](#2-driver-phone-gps-telemetry--sms-tracking-removal)
 3. [Public Tracking: Waybill Number vs. 24-Hex Tracking Code](#3-public-tracking-waybill-number-vs-24-hex-tracking-code)
@@ -39,6 +40,80 @@
 | **10** | *"Vessel schedules in waybills tab missing route context; must show Iligan"* | Schedules omitted origin/destination ports. The branch is Iligan, so all trips must clearly show Iligan as origin or destination. | Format route column explicitly as `Iligan Port (ILG) ➔ [Destination Port]` or `[Origin Port] ➔ Iligan Port (ILG)`. | `vessel-schedule-table.tsx`<br>`waybills-page.tsx` | 🟡 Medium |
 | **11** | *"Audit logs very confusing; can't view details of actions or deck changes"* | Audit page showed raw database trigger table names (`INSERT on waybills`) with no inspection modal or plain-English description. | Transform trigger logs into **Human-Readable Business Events** with a click-to-open **Audit Detail slide-over** showing before/after diffs. | `audit-page.tsx`<br>`adminRoutes.js`<br>`adminService.js` | 🟡 Medium |
 | **12** | *"Waybill modal has duplicate 'X' and 'Close' button"* | Redundant close buttons clutter vertical dialog space and push primary action buttons off the bottom of laptop screens. | **Remove footer Close button** and standardize on the dialog top-right `X` icon button. | `waybills-page.tsx` | 🟢 Low |
+
+---
+
+## 0.1 Progress Update (2026-12-12)
+
+> **Last updated:** 2026-12-12 · Branch `frontend-interactive-v2`
+>
+> This section records what has been completed, what changed in the codebase, and what remains open from the 12 concerns above. Keep it updated after each work package.
+
+### ✅ Completed since this analysis
+
+| Item | What was done | Source |
+|---|---|---|
+| Payment tracking (Concerns 6/7) | Payment Mode selector in the booking modal, Payment column + status badge in the waybill table, "Mark as Partial / Paid" actions calling `PATCH /api/gate/waybills/:id/payment`, extended `NEXT_STATUS` progression | `2f52c61` |
+| Profile & password reset (new) | Profile dropdown shows username + role; "Reset Password" opens a Contact Administrator modal (no self-service email reset); quiet "Staff sign in" back-link; `Key` icon | `3d485c5` |
+| Frontend responsiveness (cross-cutting) | Data tables (waybills, allocated cargo, users, fleet, audit) collapse to stacked cards below 768px; dialog side margins on phones; deck-allocation hero uses local ship photo; page title/meta set | this session |
+| Server support | Waybill payment status endpoint/fields, API rate-limit ceiling to 1000/15min, legacy route alias cleanup | `b1ac534`, `fb0708c`, `832c67b` |
+| Waybill/schedule display pass (Concerns 3, 6, 8, 9, 10, 12) | Waybill-number tracking labels; shipper/consignee company names + cargo type/space/freight in details; Cargo + Freight list columns; remaining-space-first deck card with >90% "Capacity critical" warning; route column on schedules; redundant footer Close removed | this session |
+| Voyage lifecycle + guards (Concerns 4, 7, 11) | Voyage status advance (SCHEDULED→BOARDING→DEPARTED→ARRIVED) with locked "in transit" deck view; Delivered blocked while unpaid unless ACCOUNT; audit logs human-readable with changed-field chips and a before/after slide-over drawer | this session |
+| Vessel/tracking pre-backend shims (Concerns 3, 5) | Tracking input accepts a waybill number **or** the old tracking code; fleet form/table hide passenger & cabin and send `0` on create, so no schema change is needed just to keep the UI consistent | this session |
+| Driver GPS/phone removal (Concern 2) | Removed driver-phone input, GPS tracking link/state, the `/track/:token` route, and `driver-track-page.tsx`; gate check-in is now 1-click | this session |
+| Backend hardening (Concerns 1, 2, 3, 5, 7) | Public lookup accepts waybill number or tracking code; check-in no longer needs `driver_phone`; GPS/SMS ping routes/model/service removed; `DELIVERED` blocked unless PAID/ACCOUNT; `GATE_CLERK` treated as ADMIN; vessel tonnage/TEU columns added | this session |
+| Client consolidation (Concerns 1, 5) | `GATE_CLERK` maps to `ADMIN` in routing/nav; staff creation offers only ADMIN/EXECUTIVE; fleet form/table now show Max Payload (MT) and TEU | this session |
+
+### 📌 Remaining work (status as of 2026-12-12)
+
+| # | Concern | Status | Scope | Next step |
+|---|---|---|---|---|
+| 1 | Consolidate to 2 roles (ADMIN + EXECUTIVE) | ✅ Done | Client + server | `authorizeRoles` maps legacy `GATE_CLERK` → `ADMIN`; UI routes/nav and staff-role options now use ADMIN/EXECUTIVE only. |
+| 2 | Remove driver phone / GPS / `/track/:token` | ✅ Done (code; migration required) | Client + backend | 1-click check-in persists; ping routes/model/service removed. Apply `schema/apply_2026-12-12.sql` (driver_phone → nullable) with the deploy. |
+| 3 | Public tracking by Waybill Number | ✅ Done | Client + backend | `publicService` matches `waybill_id` **or** `public_tracking_code`. |
+| 4 | Voyage state machine + capacity UX | ✅ Done (client) | Client (+ operations route) | Status advance via `PATCH /master/voyages/:id`; "in transit" locked banner and disabled loading once departed. |
+| 5 | Vessel master: remove passenger/cabin, add tonnage/TEU | ✅ Done (code + schema; legacy columns retained) | Client + backend | Migration adds `max_cargo_weight_tonnage` / `max_teu_capacity`; form/table collect and show Max Payload (MT) + TEU. Old `capacity`/`total_cabin_rooms` kept to avoid the rooms ripple. |
+| 6 | Payment modes/statuses + company names | ✅ Done (client) | Client (+ view) | Payment UI done; shipper/consignee now resolved to company names via `/master/clients`. |
+| 7 | Unpaid rules (block DELIVERED unless ACCOUNT) | ✅ Done | Client + backend | UI guard plus server rejects `DELIVERED` unless `PAID` or `ACCOUNT`. |
+| 8 | Waybill display: freight ₱, cargo type, sq.ft, names | ✅ Done (client) | Client (+ view) | Cargo + Freight columns and full details (names, cargo type, space, freight) added. |
+| 9 | Deck allocation: remaining primary + >90% warning | ✅ Done (client) | Client | Remaining space is now the primary card; amber/red "Capacity critical" warning above 90%. |
+| 10 | Schedules show Iligan route context | ✅ Done (client) | Client | Route column (origin → destination) added to all schedule tables. |
+| 11 | Audit logs human-readable + slide-over | ✅ Done (client) | Client (+ admin mapping) | Human-readable record/action labels, changed-field chips, and a before/after slide-over drawer. |
+| 12 | Remove redundant modal "Close" footer | ✅ Done (client) | Client | Footer Close removed; top-right X remains. |
+
+**Legend:** ❌ Not started · 🟡 Partial · ✅ Done
+
+> **Verified:** `npm run build` (Vite, 533.26 kB) and `npm run lint` (0 errors, 19 warnings) on 2026-12-12. Backend files pass `node --check` (v26.13.1).
+
+### 🧭 Client-only vs needs-backend
+
+- **Completed end-to-end:** 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12.
+- **Remaining actions (deploy, not code):** apply `schema/apply_2026-12-12.sql` with the backend deploy; optional Phase 2 drop of legacy `driver_phone`/token columns; optional server-side audit mapping (11).
+
+### 🛠️ Remaining work by owner (handoff)
+
+> **Env:** the backend runs on the existing variables — `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_SSL`, `JWT_SECRET`, `PORT` (optional `CLIENT_URL`, `NODE_ENV`). **No new env vars are required for any task below.** `.env` is gitignored — use the team/Supabase credentials.
+
+> ⚠️ **#2 rollout order:** run `schema/apply_2026-12-12.sql` (it makes `driver_phone` nullable and drops the ping table) **before/with** deploying this backend. The new check-in omits `driver_phone`; without the migration the insert violates `NOT NULL`. Run the file's commented **Phase 2** only after check-in is verified live.
+
+#### Backend (Art/Ash) — implemented 2026-12-12 (migration + deploy required)
+
+| # | Task | Files / endpoint | Done when | Unblocks |
+|---|---|---|---|---|
+| 3 | Match by waybill number | `server/services/publicService.js` (`GET /api/public/waybills/:query`) | Both a waybill number **and** the old tracking code return the shipment | Public tracking (client already accepts both) |
+| 2 | Gate check-in without driver phone + remove driver ping | `server/routes/gateRoutes.js`, `server/services/gateClerkService.js` (`POST /api/gate/check-in`); removed `server/routes/publicRoutes.js` (`/public/track/:token`), `server/models/DriverLocationPing.js`, `TruckArrival` token generation; migration drops telemetry | `driver_phone` no longer sent; no temp token; 1-click check-in persists; ping routes/model gone. **Apply `schema/apply_2026-12-12.sql` with the deploy** | Gate check-in + removal of GPS/SMS telemetry |
+| 7 | Enforce Delivered-unpaid rule | `server/services/gateClerkService.js` (status update) | `DELIVERED` rejected when unpaid and mode ≠ ACCOUNT | Airtight #7 (client guard already added) |
+| 1 | Consolidate roles | `server/middleware/authMiddleware.js`, `schema/*.sql` | Staff land on ADMIN/EXECUTIVE; `GATE_CLERK` tolerated as alias; admin endpoints reachable | Removing `GATE_CLERK` from client routing/nav |
+| 5 | Vessel schema | `schema/init.sql`, `server/models/Vessel.js`, `server/routes/masterRoutes.js` | `max_cargo_weight_tonnage` / `max_teu_capacity` added; legacy columns retained for now | Tonnage/TEU fields in fleet form |
+
+#### Client (this side) — implemented 2026-12-12
+
+| # | Task | Where |
+|---|---|---|
+| 1 | `GATE_CLERK` → `ADMIN` alias; routes/nav and staff options consolidated | `App.tsx`, `layouts/protected-route.tsx`, `components/organisms/sidebar.tsx`, `contexts/auth-context.tsx`, `pages/users-page.tsx` |
+| 5 | Max Payload / TEU in the fleet form and table | `pages/fleet-page.tsx` |
+
+> **Maintenance rule:** after each task, update this section's status and add a row to "Completed since this analysis" with the commit hash.
 
 ---
 

@@ -1,16 +1,43 @@
 -- ============================================================================
 -- Trans-Track System — Manual migration for 2026-12-12
--- Cargo-focused vessel master data (Member 4 work package).
--- Run against BOTH the local Trans_Track database and Supabase.
+-- Apply manually in the Supabase SQL Editor (and local Trans_Track DB);
+-- never run DDL from the app.
+--
+-- Concern #2: gate check-in no longer collects a driver phone; GPS/SMS
+--             telemetry is removed.
+-- Concern #5: cargo-focused vessel master data (max payload tons + optional TEU).
+--
+-- ROLLOUT NOTE (order matters):
+--   1. Run this file (driver_phone becomes nullable; ping table removed;
+--      vessel cargo columns added).
+--   2. Deploy the backend that no longer sends driver_phone.
+--   3. After verifying check-in, run the PHASE 2 block at the bottom.
 -- ============================================================================
 
--- 1. Vessels describe cargo capability: total deck area + max payload tons.
---    Passenger capacity (`capacity`) and `total_cabin_rooms` are retired from
---    the API and UI; the columns stay until the cabin-room booking pipeline
---    (voyages.remaining_rooms) is removed in the deck-allocation refactor.
-ALTER TABLE vessels ADD COLUMN IF NOT EXISTS max_cargo_weight_tons DECIMAL(10,2) NOT NULL DEFAULT 0;
+BEGIN;
 
--- 2. Give the seeded demo fleet realistic payload figures.
+-- #2 — allow check-ins without a phone number, then remove telemetry storage
+ALTER TABLE truck_arrivals ALTER COLUMN driver_phone DROP NOT NULL;
+DROP TABLE IF EXISTS driver_location_pings;
+DROP TYPE IF EXISTS ping_type_enum;
+
+-- #5 — vessels describe cargo capability: total deck area + max payload tons (+ optional TEU).
+--      Passenger capacity (`capacity`) and `total_cabin_rooms` are retired from
+--      the API and UI; the columns stay until the cabin-room booking pipeline
+--      (voyages.remaining_rooms) is removed in the deck-allocation refactor.
+ALTER TABLE vessels ADD COLUMN IF NOT EXISTS max_cargo_weight_tons DECIMAL(10,2) NOT NULL DEFAULT 0;
+ALTER TABLE vessels ADD COLUMN IF NOT EXISTS max_teu_capacity INTEGER;
+
+-- Give the seeded demo fleet realistic payload figures.
 UPDATE vessels SET max_cargo_weight_tons = 5000 WHERE vessel_name = 'DEMO RORO Vessel 1' AND max_cargo_weight_tons = 0;
 UPDATE vessels SET max_cargo_weight_tons = 3500 WHERE vessel_name = 'DEMO Passenger Vessel 2' AND max_cargo_weight_tons = 0;
 UPDATE vessels SET max_cargo_weight_tons = 8000 WHERE vessel_name = 'DEMO Cargo Vessel 3' AND max_cargo_weight_tons = 0;
+
+COMMIT;
+
+-- ============================================================================
+-- PHASE 2 — run only AFTER the new backend is live and check-in is verified.
+-- ============================================================================
+-- ALTER TABLE truck_arrivals DROP COLUMN IF EXISTS driver_phone;
+-- ALTER TABLE truck_arrivals DROP COLUMN IF EXISTS temp_gps_token;
+-- ALTER TABLE truck_arrivals DROP COLUMN IF EXISTS token_expires_at;

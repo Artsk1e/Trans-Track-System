@@ -39,7 +39,6 @@ CREATE TYPE user_role_enum AS ENUM ('GATE_CLERK', 'EXECUTIVE', 'ADMIN');
 CREATE TYPE cargo_type_enum AS ENUM ('ROLLING_CARGO', 'LOOSE_CARGO', 'CONTAINER');
 CREATE TYPE payment_mode_enum AS ENUM ('PREPAID', 'COLLECT', 'ACCOUNT');
 CREATE TYPE voyage_status_enum AS ENUM ('SCHEDULED', 'BOARDING', 'DEPARTED', 'ARRIVED', 'CANCELLED');
-CREATE TYPE ping_type_enum AS ENUM ('GPS_LINK', 'SMS_FALLBACK');
 
 -- ============================================================================
 -- 1. MASTER REFERENCE TABLES
@@ -60,6 +59,7 @@ CREATE TABLE vessels (
     vessel_name VARCHAR(100) NOT NULL UNIQUE,
     total_deck_sqft DECIMAL(10,2) NOT NULL,
     max_cargo_weight_tons DECIMAL(10,2) NOT NULL DEFAULT 0,
+    max_teu_capacity INT,
     total_cabin_rooms INT NOT NULL DEFAULT 0, -- LEGACY; retired from the UI/API
     status vessel_status_enum NOT NULL DEFAULT 'ACTIVE',
     is_active BOOLEAN NOT NULL DEFAULT TRUE
@@ -154,21 +154,8 @@ CREATE TABLE truck_arrivals (
     arrival_id SERIAL PRIMARY KEY,
     waybill_id VARCHAR(50) UNIQUE NOT NULL REFERENCES waybills(waybill_id) ON DELETE CASCADE,
     gate_clerk_id INT NOT NULL REFERENCES users(user_id) ON DELETE RESTRICT,
-    driver_phone VARCHAR(20) NOT NULL,
-    temp_gps_token VARCHAR(100) UNIQUE,
-    token_expires_at TIMESTAMP,
     eta_timestamp TIMESTAMP,
     gate_checkin_time TIMESTAMP
-);
-
-CREATE TABLE driver_location_pings (
-    ping_id SERIAL PRIMARY KEY,
-    arrival_id INT NOT NULL REFERENCES truck_arrivals(arrival_id) ON DELETE CASCADE,
-    ping_type ping_type_enum NOT NULL,
-    latitude DECIMAL(10,7),
-    longitude DECIMAL(10,7),
-    raw_sms_text TEXT,
-    ping_timestamp TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 -- ============================================================================
@@ -181,7 +168,6 @@ CREATE INDEX idx_waybills_shipper ON waybills(shipper_id);
 CREATE INDEX idx_waybills_consignee ON waybills(consignee_id);
 CREATE INDEX idx_waybill_logs_waybill ON waybill_status_log(waybill_id);
 CREATE INDEX idx_truck_arrivals_waybill ON truck_arrivals(waybill_id);
-CREATE INDEX idx_location_pings_arrival ON driver_location_pings(arrival_id);
 
 -- ============================================================================
 -- INITIAL SEED INSERTS (LOOKUP TABLES)

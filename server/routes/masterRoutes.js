@@ -51,14 +51,14 @@ router.get('/vessels', authorizeRoles(...OPERATIONS_STAFF), async (req, res, nex
 
 router.post('/vessels', authorizeRoles(...ADMIN_ONLY), async (req, res, next) => {
   try {
-    const { vessel_type, vessel_name, total_deck_sqft, max_cargo_weight_tons } = req.body;
+    const { vessel_type, vessel_name, total_deck_sqft, max_cargo_weight_tons, max_teu_capacity } = req.body;
     if (!['PASSENGER_CARGO', 'CARGO_ONLY', 'RORO'].includes(vessel_type) || !vessel_name || total_deck_sqft == null) {
       return res.status(400).json({
         success: false,
         error: 'vessel_type (PASSENGER_CARGO|CARGO_ONLY|RORO), vessel_name and total_deck_sqft are required.'
       });
     }
-    const vessel = await MasterService.createVessel({ vessel_type, vessel_name, total_deck_sqft, max_cargo_weight_tons, status: req.body.status });
+    const vessel = await MasterService.createVessel({ vessel_type, vessel_name, total_deck_sqft, max_cargo_weight_tons, max_teu_capacity, status: req.body.status });
     res.status(201).json({ success: true, data: vessel, message: 'Vessel created' });
   } catch (e) { next(e); }
 });

@@ -16,9 +16,6 @@ export interface SidebarProps {
 }
 
 const navItems = {
-  GATE_CLERK: [
-    { route: '/waybills', icon: 'FileText' as const, label: 'Waybills' },
-  ],
   EXECUTIVE: [
     { route: '/dashboard', icon: 'BarChart' as const, label: 'Dashboard' },
   ],
@@ -34,7 +31,7 @@ const navItems = {
 
 export const Sidebar = forwardRef<HTMLDivElement, SidebarProps>(
   ({ className, role, activeRoute, onNavigate, onLogout, mobileOpen = false, onMobileClose }, ref) => {
-    const items = navItems[role]
+    const items = navItems[role === 'GATE_CLERK' ? 'ADMIN' : role]
     const isOpen = mobileOpen
 
     return (

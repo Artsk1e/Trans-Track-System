@@ -255,7 +255,7 @@ export function TrackPage() {
 
         <AuthCard
           title="Track Your Shipment!"
-          subtitle="Enter the public tracking code provided at booking"
+          subtitle="Enter your waybill number or the tracking code from your booking receipt"
           titleIcon="Ship"
         >
           <TrackForm

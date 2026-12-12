@@ -12,13 +12,13 @@ class Vessel extends BaseEntity {
     return r.rows[0] ? new Vessel(r.rows[0]) : null;
   }
 
-  static async create({ vessel_type, vessel_name, total_deck_sqft, max_cargo_weight_tons, status }) {
+  static async create({ vessel_type, vessel_name, total_deck_sqft, max_cargo_weight_tons, max_teu_capacity, status }) {
     // capacity/total_cabin_rooms are legacy columns kept NOT NULL by the schema;
     // the API no longer collects them (cargo-focused vessel master data).
     const r = await pool.query(
-      `INSERT INTO vessels (capacity, vessel_type, vessel_name, total_deck_sqft, total_cabin_rooms, max_cargo_weight_tons, status)
-       VALUES (0, $1, $2, $3, 0, $4, $5) RETURNING *`,
-      [vessel_type, vessel_name, total_deck_sqft, max_cargo_weight_tons || 0, status || 'ACTIVE']
+      `INSERT INTO vessels (capacity, vessel_type, vessel_name, total_deck_sqft, total_cabin_rooms, max_cargo_weight_tons, max_teu_capacity, status)
+       VALUES (0, $1, $2, $3, 0, $4, $5, $6) RETURNING *`,
+      [vessel_type, vessel_name, total_deck_sqft, max_cargo_weight_tons || 0, max_teu_capacity ?? null, status || 'ACTIVE']
     );
     return new Vessel(r.rows[0]);
   }

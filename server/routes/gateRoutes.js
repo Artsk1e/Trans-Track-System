@@ -30,15 +30,14 @@ router.post(
   authorizeRoles('ADMIN', 'GATE_CLERK'),
   async (req, res, next) => {
     try {
-      const { waybill_id, driver_phone } = req.body;
+      const { waybill_id } = req.body;
       const gate_clerk_id = req.user.user_id;
 
       if (!waybill_id) {
         return res.status(400).json({ success: false, error: 'Waybill ID is required.' });
       }
 
-      const normalizedPhone = typeof driver_phone === 'string' && driver_phone.trim() ? driver_phone.trim() : 'N/A';
-      const arrival = await GateClerkService.checkInTruck(waybill_id, gate_clerk_id, normalizedPhone);
+      const arrival = await GateClerkService.checkInTruck(waybill_id, gate_clerk_id);
       res.status(201).json({ success: true, message: 'Truck checked in successfully', data: arrival });
     } catch (err) {
       if (err.code === '23505') {

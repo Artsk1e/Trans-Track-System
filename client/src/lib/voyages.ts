@@ -52,7 +52,7 @@ export function formatRoute(originPort: string, originCode: string | undefined, 
 
 export function toSchedules(voyages: VoyageRow[]): VesselSchedule[] {
   return voyages
-    .map((voyage) => {
+    .map((voyage): VesselSchedule | null => {
       const status = scheduleStatus(voyage.voyage_status)
       if (!status) return null
       return {
