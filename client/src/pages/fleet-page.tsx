@@ -3,8 +3,10 @@ import { CardHeader } from '@/components/molecules/card-header'
 import { Button } from '@/components/ui/button'
 import { Select } from '@/components/ui/select'
 import { TextInput } from '@/components/ui/text-input'
+import { StatusBadge } from '@/components/ui/status-badge'
 import { useAuth } from '@/contexts/auth-context'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import axios from 'axios'
 
 interface Vessel {
@@ -27,13 +29,48 @@ interface Port {
   province: string
 }
 
-type Tab = 'vessels' | 'ports'
+interface Voyage {
+  voyage_id: number
+  voyage_number: string
+  vessel_id: number
+  vessel_name: string
+  origin_port: string
+  origin_port_code: string
+  destination_port: string
+  destination_port_code: string
+  departure: string
+  estimated_arrival: string
+  voyage_status: 'SCHEDULED' | 'BOARDING' | 'DEPARTED' | 'ARRIVED' | 'CANCELLED'
+  remaining_sqft: number | string
+}
+
+type Tab = 'vessels' | 'voyages' | 'ports'
+
 type VesselForm =
   | { mode: 'create'; vessel_name: string; vessel_type: Vessel['vessel_type']; total_deck_sqft: string; max_cargo_weight_tons: string }
   | { mode: 'edit'; vessel_id: number; status: Vessel['status']; is_active: boolean }
+
 type PortForm = { mode: 'create' | 'edit'; port_id?: number; port_code: string; port_name: string; city: string; province: string }
 
+type VoyageForm =
+  | {
+      mode: 'create'
+      vessel_id: string
+      origin_port_id: string
+      destination_port_id: string
+      voyage_number: string
+      departure: string
+      estimated_arrival: string
+    }
+  | {
+      mode: 'edit'
+      voyage_id: number
+      voyage_number: string
+      voyage_status: Voyage['voyage_status']
+    }
+
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api'
+
 const numberValue = (value: number | string | null | undefined) => {
   const number = Number(value)
   return Number.isFinite(number) ? number : 0
@@ -44,23 +81,42 @@ const vesselTypeOptions = [
   { value: 'CARGO_ONLY', label: 'Cargo only' },
   { value: 'RORO', label: 'Roll-on / roll-off' },
 ]
+
 const vesselStatusOptions = [
   { value: 'ACTIVE', label: 'Active' },
   { value: 'MAINTENANCE', label: 'Maintenance' },
   { value: 'INACTIVE', label: 'Inactive' },
 ]
 
+const voyageStatusOptions = [
+  { value: 'SCHEDULED', label: 'Scheduled' },
+  { value: 'BOARDING', label: 'Boarding' },
+  { value: 'DEPARTED', label: 'Departed' },
+  { value: 'ARRIVED', label: 'Arrived' },
+  { value: 'CANCELLED', label: 'Cancelled' },
+]
+
 export function FleetPage() {
   const { token } = useAuth()
-  const [tab, setTab] = useState<Tab>('vessels')
+  const [searchParams, setSearchParams] = useSearchParams()
+  const [tab, setTab] = useState<Tab>((searchParams.get('tab') as Tab) || 'vessels')
+
   const [vessels, setVessels] = useState<Vessel[]>([])
   const [ports, setPorts] = useState<Port[]>([])
+  const [voyages, setVoyages] = useState<Voyage[]>([])
+
   const [vesselsLoading, setVesselsLoading] = useState(true)
   const [portsLoading, setPortsLoading] = useState(true)
+  const [voyagesLoading, setVoyagesLoading] = useState(true)
+
   const [vesselsError, setVesselsError] = useState('')
   const [portsError, setPortsError] = useState('')
+  const [voyagesError, setVoyagesError] = useState('')
+
   const [vesselForm, setVesselForm] = useState<VesselForm | null>(null)
   const [portForm, setPortForm] = useState<PortForm | null>(null)
+  const [voyageForm, setVoyageForm] = useState<VoyageForm | null>(null)
+
   const [saving, setSaving] = useState(false)
   const [formError, setFormError] = useState('')
   const [notice, setNotice] = useState('')
@@ -87,18 +143,35 @@ export function FleetPage() {
     }
   }, [token])
 
+  const loadVoyages = useCallback(async () => {
+    try {
+      const response = await axios.get(`${API_BASE_URL}/master/voyages`, { headers: token ? { Authorization: `Bearer ${token}` } : undefined })
+      setVoyages(Array.isArray(response.data?.data) ? response.data.data : [])
+    } catch {
+      setVoyagesError('Could not load voyage schedule. Try again.')
+    } finally {
+      setVoyagesLoading(false)
+    }
+  }, [token])
+
   useEffect(() => {
     void loadVessels()
     void loadPorts()
-  }, [loadPorts, loadVessels])
+    void loadVoyages()
+  }, [loadPorts, loadVessels, loadVoyages])
+
+  const switchTab = (newTab: Tab) => {
+    setTab(newTab)
+    setSearchParams({ tab: newTab })
+    closeForm()
+  }
 
   const startCreateVessel = () => {
     setNotice('')
     setFormError('')
-    setVesselForm({
-      mode: 'create', vessel_name: '', vessel_type: 'RORO', total_deck_sqft: '', max_cargo_weight_tons: '',
-    })
+    setVesselForm({ mode: 'create', vessel_name: '', vessel_type: 'RORO', total_deck_sqft: '', max_cargo_weight_tons: '' })
     setPortForm(null)
+    setVoyageForm(null)
   }
 
   const startEditVessel = (vessel: Vessel) => {
@@ -106,6 +179,7 @@ export function FleetPage() {
     setFormError('')
     setVesselForm({ mode: 'edit', vessel_id: vessel.vessel_id, status: vessel.status, is_active: vessel.is_active })
     setPortForm(null)
+    setVoyageForm(null)
   }
 
   const startCreatePort = () => {
@@ -113,6 +187,7 @@ export function FleetPage() {
     setFormError('')
     setPortForm({ mode: 'create', port_code: '', port_name: '', city: '', province: '' })
     setVesselForm(null)
+    setVoyageForm(null)
   }
 
   const startEditPort = (port: Port) => {
@@ -120,11 +195,52 @@ export function FleetPage() {
     setFormError('')
     setPortForm({ mode: 'edit', port_id: port.port_id, port_code: port.port_code, port_name: port.port_name, city: port.city, province: port.province })
     setVesselForm(null)
+    setVoyageForm(null)
+  }
+
+  const startCreateVoyage = () => {
+    setNotice('')
+    setFormError('')
+    // Default to the first active vessel and Iligan as origin if possible
+    const defaultVessel = vessels.find((v) => v.is_active)?.vessel_id || vessels[0]?.vessel_id
+    const iliganPort = ports.find((p) => p.port_code === 'ILG' || p.port_name.toLowerCase().includes('iligan'))
+    const defaultOrigin = iliganPort?.port_id || ports[0]?.port_id
+    const defaultDest = ports.find((p) => p.port_id !== defaultOrigin)?.port_id || ports[1]?.port_id
+
+    const now = new Date()
+    const departure = new Date(now.getTime() + 86400000) // Default: tomorrow
+    const arrival = new Date(departure.getTime() + 43200000) // Default: +12 hours
+
+    setVoyageForm({
+      mode: 'create',
+      voyage_number: `VOY-${now.getFullYear()}-${Math.floor(100 + Math.random() * 900)}`,
+      vessel_id: String(defaultVessel || ''),
+      origin_port_id: String(defaultOrigin || ''),
+      destination_port_id: String(defaultDest || ''),
+      departure: departure.toISOString().slice(0, 16),
+      estimated_arrival: arrival.toISOString().slice(0, 16),
+    })
+    setVesselForm(null)
+    setPortForm(null)
+  }
+
+  const startEditVoyage = (voyage: Voyage) => {
+    setNotice('')
+    setFormError('')
+    setVoyageForm({
+      mode: 'edit',
+      voyage_id: voyage.voyage_id,
+      voyage_number: voyage.voyage_number,
+      voyage_status: voyage.voyage_status,
+    })
+    setVesselForm(null)
+    setPortForm(null)
   }
 
   const closeForm = () => {
     setVesselForm(null)
     setPortForm(null)
+    setVoyageForm(null)
     setFormError('')
   }
 
@@ -147,14 +263,13 @@ export function FleetPage() {
           status: vesselForm.status,
           is_active: vesselForm.is_active,
         }, { headers: token ? { Authorization: `Bearer ${token}` } : undefined })
-        setNotice('Vessel details updated.')
+        setNotice('Vessel operational status updated.')
       }
       setVesselForm(null)
       setVesselsLoading(true)
-      setVesselsError('')
       await loadVessels()
     } catch (error) {
-      setFormError(axios.isAxiosError(error) ? error.response?.data?.error || 'Could not save vessel. Check the details and try again.' : 'Could not save vessel. Try again.')
+      setFormError(axios.isAxiosError(error) ? error.response?.data?.error || 'Could not save vessel. Check the details and try again.' : 'Could not save vessel.')
     } finally {
       setSaving(false)
     }
@@ -181,12 +296,68 @@ export function FleetPage() {
       }
       setPortForm(null)
       setPortsLoading(true)
-      setPortsError('')
       await loadPorts()
     } catch (error) {
-      setFormError(axios.isAxiosError(error) ? error.response?.data?.error || 'Could not save port. Check the details and try again.' : 'Could not save port. Try again.')
+      setFormError(axios.isAxiosError(error) ? error.response?.data?.error || 'Could not save port. Check the details and try again.' : 'Could not save port.')
     } finally {
       setSaving(false)
+    }
+  }
+
+  const saveVoyage = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!voyageForm) return
+    setSaving(true)
+    setFormError('')
+    try {
+      if (voyageForm.mode === 'create') {
+        // Optimistically check in UI too:
+        const ongoing = voyages.find(v => 
+          String(v.vessel_id) === voyageForm.vessel_id && 
+          ['SCHEDULED', 'BOARDING', 'DEPARTED'].includes(v.voyage_status)
+        )
+        if (ongoing) {
+          throw new Error(`Vessel already has an ongoing voyage (${ongoing.voyage_number} - ${ongoing.voyage_status}).`)
+        }
+
+        await axios.post(`${API_BASE_URL}/master/voyages`, {
+          vessel_id: Number(voyageForm.vessel_id),
+          origin_port_id: Number(voyageForm.origin_port_id),
+          destination_port_id: Number(voyageForm.destination_port_id),
+          voyage_number: voyageForm.voyage_number.trim(),
+          departure: new Date(voyageForm.departure).toISOString(),
+          estimated_arrival: new Date(voyageForm.estimated_arrival).toISOString(),
+        }, { headers: token ? { Authorization: `Bearer ${token}` } : undefined })
+        setNotice('New voyage scheduled successfully at full vessel capacity.')
+      } else {
+        await axios.patch(`${API_BASE_URL}/master/voyages/${voyageForm.voyage_id}`, {
+          voyage_status: voyageForm.voyage_status,
+        }, { headers: token ? { Authorization: `Bearer ${token}` } : undefined })
+        setNotice('Voyage status updated.')
+      }
+      setVoyageForm(null)
+      setVoyagesLoading(true)
+      await loadVoyages()
+    } catch (error) {
+      setFormError(axios.isAxiosError(error) ? error.response?.data?.error || 'Could not save voyage schedule. Check the details and try again.' : (error instanceof Error ? error.message : 'Could not save voyage.'))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const formatDateTime = (iso: string) => {
+    const d = new Date(iso)
+    return isNaN(d.getTime()) ? iso : d.toLocaleString('en-PH', { dateStyle: 'short', timeStyle: 'short' })
+  }
+
+  const voyageStatusVariant = (status: string): 'success' | 'warning' | 'info' | 'default' => {
+    switch (status) {
+      case 'SCHEDULED': return 'success'
+      case 'BOARDING': return 'warning'
+      case 'DEPARTED': return 'info'
+      case 'ARRIVED': return 'success'
+      case 'CANCELLED': return 'default'
+      default: return 'default'
     }
   }
 
@@ -194,119 +365,191 @@ export function FleetPage() {
     <AppPage>
       <header className="mb-6">
         <p className="text-sm font-semibold text-navy">ADMINISTRATION</p>
-        <h2 className="mt-1 text-h1">Vessels and ports</h2>
-        <p className="mt-2 text-sm text-slate">Maintain the vessels and ports used by branch voyages.</p>
+        <h2 className="mt-1 text-h1">Fleet Registry</h2>
+        <p className="mt-2 text-sm text-slate">Maintain vessels, ports, and schedules for branch operations.</p>
       </header>
 
       {notice && <p className="mb-4 rounded-lg border border-success-bg/40 bg-success-bg/10 p-3 text-sm text-success-text" role="status">{notice}</p>}
 
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div className="inline-flex rounded-xl bg-white p-1 shadow-sm" role="group" aria-label="Fleet registry sections">
-          <button type="button" aria-pressed={tab === 'vessels'} onClick={() => { setTab('vessels'); closeForm() }} className={`min-h-11 rounded-lg px-4 text-sm font-semibold transition-colors ${tab === 'vessels' ? 'bg-navy text-white' : 'text-slate hover:bg-page'}`}>Vessels</button>
-          <button type="button" aria-pressed={tab === 'ports'} onClick={() => { setTab('ports'); closeForm() }} className={`min-h-11 rounded-lg px-4 text-sm font-semibold transition-colors ${tab === 'ports' ? 'bg-navy text-white' : 'text-slate hover:bg-page'}`}>Ports</button>
+          <button type="button" aria-pressed={tab === 'vessels'} onClick={() => switchTab('vessels')} className={`min-h-11 rounded-lg px-4 text-sm font-semibold transition-colors ${tab === 'vessels' ? 'bg-navy text-white' : 'text-slate hover:bg-page'}`}>Vessels</button>
+          <button type="button" aria-pressed={tab === 'voyages'} onClick={() => switchTab('voyages')} className={`min-h-11 rounded-lg px-4 text-sm font-semibold transition-colors ${tab === 'voyages' ? 'bg-navy text-white' : 'text-slate hover:bg-page'}`}>Voyages</button>
+          <button type="button" aria-pressed={tab === 'ports'} onClick={() => switchTab('ports')} className={`min-h-11 rounded-lg px-4 text-sm font-semibold transition-colors ${tab === 'ports' ? 'bg-navy text-white' : 'text-slate hover:bg-page'}`}>Ports</button>
         </div>
-        {tab === 'vessels' ? (
-          <Button type="button" size="sm" onClick={startCreateVessel}>Add vessel</Button>
-        ) : (
-          <Button type="button" size="sm" onClick={startCreatePort}>Add port</Button>
-        )}
+        {tab === 'vessels' && <Button type="button" size="sm" onClick={startCreateVessel}>Add vessel</Button>}
+        {tab === 'voyages' && <Button type="button" size="sm" onClick={startCreateVoyage}>Schedule voyage</Button>}
+        {tab === 'ports' && <Button type="button" size="sm" onClick={startCreatePort}>Add port</Button>}
       </div>
 
       {formError && <p className="mb-4 rounded-lg border border-error/30 bg-error/5 p-3 text-sm text-error" role="alert">{formError}</p>}
 
       {vesselForm && tab === 'vessels' && (
-        <form onSubmit={saveVessel} className="card-base mb-5 p-5 sm:p-6" aria-label={vesselForm.mode === 'create' ? 'Add vessel form' : 'Edit vessel form'}>
+        <form onSubmit={saveVessel} className="card-base mb-5 p-5 sm:p-6">
           <div className="mb-5 flex items-center justify-between gap-3">
             <h3 className="text-h2">{vesselForm.mode === 'create' ? 'Add vessel' : 'Update vessel status'}</h3>
             <Button type="button" variant="ghost" size="sm" onClick={closeForm}>Cancel</Button>
           </div>
           {vesselForm.mode === 'create' ? (
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <TextInput label="Vessel name" value={vesselForm.vessel_name} onChange={(event) => setVesselForm({ ...vesselForm, vessel_name: event.target.value })} required maxLength={100} />
-              <Select label="Vessel type" options={vesselTypeOptions} value={vesselForm.vessel_type} onChange={(event) => setVesselForm({ ...vesselForm, vessel_type: event.target.value as Vessel['vessel_type'] })} />
-              <TextInput label="Total deck area (sq.ft)" type="number" min="0.01" step="0.01" value={vesselForm.total_deck_sqft} onChange={(event) => setVesselForm({ ...vesselForm, total_deck_sqft: event.target.value })} required />
-              <TextInput label="Max cargo payload (metric tons)" type="number" min="0" step="0.01" value={vesselForm.max_cargo_weight_tons} onChange={(event) => setVesselForm({ ...vesselForm, max_cargo_weight_tons: event.target.value })} />
+              <TextInput label="Vessel name" value={vesselForm.vessel_name} onChange={(e) => setVesselForm({ ...vesselForm, vessel_name: e.target.value })} required />
+              <Select label="Vessel type" options={vesselTypeOptions} value={vesselForm.vessel_type} onChange={(e) => setVesselForm({ ...vesselForm, vessel_type: e.target.value as Vessel['vessel_type'] })} />
+              <TextInput label="Total deck area (sq.ft)" type="number" value={vesselForm.total_deck_sqft} onChange={(e) => setVesselForm({ ...vesselForm, total_deck_sqft: e.target.value })} required />
+              <TextInput label="Max payload (tons)" type="number" value={vesselForm.max_cargo_weight_tons} onChange={(e) => setVesselForm({ ...vesselForm, max_cargo_weight_tons: e.target.value })} />
             </div>
           ) : (
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <Select label="Operational status" options={vesselStatusOptions} value={vesselForm.status} onChange={(event) => setVesselForm({ ...vesselForm, status: event.target.value as Vessel['status'] })} />
-              <Select label="Registry state" options={[{ value: 'true', label: 'Active' }, { value: 'false', label: 'Inactive (soft-deactivated)' }]} value={String(vesselForm.is_active)} onChange={(event) => setVesselForm({ ...vesselForm, is_active: event.target.value === 'true' })} />
+              <Select label="Status" options={vesselStatusOptions} value={vesselForm.status} onChange={(e) => setVesselForm({ ...vesselForm, status: e.target.value as Vessel['status'] })} />
+              <Select label="Registry state" options={[{ value: 'true', label: 'Active' }, { value: 'false', label: 'Inactive' }]} value={String(vesselForm.is_active)} onChange={(e) => setVesselForm({ ...vesselForm, is_active: e.target.value === 'true' })} />
             </div>
           )}
           <div className="mt-5 flex justify-end">
-            <Button type="submit" loading={saving} disabled={saving}>{vesselForm.mode === 'create' ? 'Save vessel' : 'Save status'}</Button>
+            <Button type="submit" loading={saving}>{vesselForm.mode === 'create' ? 'Save vessel' : 'Save changes'}</Button>
+          </div>
+        </form>
+      )}
+
+      {voyageForm && tab === 'voyages' && (
+        <form onSubmit={saveVoyage} className="card-base mb-5 p-5 sm:p-6">
+          <div className="mb-5 flex items-center justify-between gap-3">
+            <h3 className="text-h2">{voyageForm.mode === 'create' ? 'Schedule new voyage' : `Update voyage ${voyageForm.voyage_number}`}</h3>
+            <Button type="button" variant="ghost" size="sm" onClick={closeForm}>Cancel</Button>
+          </div>
+          {voyageForm.mode === 'create' ? (
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <Select
+                label="Vessel"
+                options={vessels.filter((v) => v.is_active).map((v) => ({ value: String(v.vessel_id), label: v.vessel_name }))}
+                value={voyageForm.vessel_id}
+                onChange={(e) => setVoyageForm({ ...voyageForm, vessel_id: e.target.value })}
+                required
+              />
+              <TextInput label="Voyage number" value={voyageForm.voyage_number} onChange={(e) => setVoyageForm({ ...voyageForm, voyage_number: e.target.value })} required />
+              <Select
+                label="Origin Port"
+                options={ports.map((p) => ({ value: String(p.port_id), label: `${p.port_name} (${p.port_code})` }))}
+                value={voyageForm.origin_port_id}
+                onChange={(e) => setVoyageForm({ ...voyageForm, origin_port_id: e.target.value })}
+                required
+              />
+              <Select
+                label="Destination Port"
+                options={ports.map((p) => ({ value: String(p.port_id), label: `${p.port_name} (${p.port_code})` }))}
+                value={voyageForm.destination_port_id}
+                onChange={(e) => setVoyageForm({ ...voyageForm, destination_port_id: e.target.value })}
+                required
+              />
+              <TextInput label="Scheduled Departure" type="datetime-local" value={voyageForm.departure} onChange={(e) => setVoyageForm({ ...voyageForm, departure: e.target.value })} required />
+              <TextInput label="Estimated Arrival" type="datetime-local" value={voyageForm.estimated_arrival} onChange={(e) => setVoyageForm({ ...voyageForm, estimated_arrival: e.target.value })} required />
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <Select label="Voyage status" options={voyageStatusOptions} value={voyageForm.voyage_status} onChange={(e) => setVoyageForm({ ...voyageForm, voyage_status: e.target.value as Voyage['voyage_status'] })} />
+            </div>
+          )}
+          <div className="mt-5 flex justify-end">
+            <Button type="submit" loading={saving}>{voyageForm.mode === 'create' ? 'Schedule voyage' : 'Save status'}</Button>
           </div>
         </form>
       )}
 
       {portForm && tab === 'ports' && (
-        <form onSubmit={savePort} className="card-base mb-5 p-5 sm:p-6" aria-label={portForm.mode === 'create' ? 'Add port form' : 'Edit port form'}>
+        <form onSubmit={savePort} className="card-base mb-5 p-5 sm:p-6">
           <div className="mb-5 flex items-center justify-between gap-3">
             <h3 className="text-h2">{portForm.mode === 'create' ? 'Add port' : `Edit port ${portForm.port_code}`}</h3>
             <Button type="button" variant="ghost" size="sm" onClick={closeForm}>Cancel</Button>
           </div>
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <TextInput label="Port code" value={portForm.port_code} onChange={(event) => setPortForm({ ...portForm, port_code: event.target.value })} required maxLength={10} />
-            <TextInput label="Port name" value={portForm.port_name} onChange={(event) => setPortForm({ ...portForm, port_name: event.target.value })} required maxLength={100} />
-            <TextInput label="City" value={portForm.city} onChange={(event) => setPortForm({ ...portForm, city: event.target.value })} required />
-            <TextInput label="Province" value={portForm.province} onChange={(event) => setPortForm({ ...portForm, province: event.target.value })} required />
+            <TextInput label="Port code" value={portForm.port_code} onChange={(e) => setPortForm({ ...portForm, port_code: e.target.value })} required maxLength={10} />
+            <TextInput label="Port name" value={portForm.port_name} onChange={(e) => setPortForm({ ...portForm, port_name: e.target.value })} required maxLength={100} />
+            <TextInput label="City" value={portForm.city} onChange={(e) => setPortForm({ ...portForm, city: e.target.value })} required />
+            <TextInput label="Province" value={portForm.province} onChange={(e) => setPortForm({ ...portForm, province: e.target.value })} required />
           </div>
           <div className="mt-5 flex justify-end">
-            <Button type="submit" loading={saving} disabled={saving}>{portForm.mode === 'create' ? 'Save port' : 'Save changes'}</Button>
+            <Button type="submit" loading={saving}>{portForm.mode === 'create' ? 'Save port' : 'Save changes'}</Button>
           </div>
         </form>
       )}
 
-      {tab === 'vessels' ? (
-        <section className="card-base p-5 sm:p-6" aria-label="Vessel registry">
+      {tab === 'vessels' && (
+        <section className="card-base p-5 sm:p-6">
           <CardHeader icon="Ship" title="Vessels" className="px-0 pt-0 pb-5" />
-          {vesselsLoading ? <div className="h-36 animate-pulse rounded-lg bg-page" role="status" aria-label="Loading vessels" /> : vesselsError ? (
-            <div className="rounded-lg border border-error/30 bg-error/5 p-4" role="alert">
+          {vesselsLoading ? <div className="h-36 animate-pulse rounded-lg bg-page" /> : vesselsError ? (
+            <div className="rounded-lg border border-error/30 bg-error/5 p-4">
               <p className="text-sm text-textPrimary">{vesselsError}</p>
-              <Button type="button" variant="secondary" size="sm" className="mt-3" aria-label="Retry fleet data" onClick={() => { setVesselsLoading(true); setVesselsError(''); void loadVessels() }}>Retry</Button>
+              <Button type="button" variant="secondary" size="sm" className="mt-3" onClick={() => { setVesselsLoading(true); setVesselsError(''); void loadVessels() }}>Retry</Button>
             </div>
           ) : vessels.length === 0 ? (
-            <div className="rounded-lg bg-page p-5 text-sm text-slate">No vessels in the registry yet. Add a vessel to make it available for voyage planning.</div>
+            <div className="rounded-lg bg-page p-5 text-sm text-slate">No vessels found.</div>
           ) : (
             <div className="overflow-x-auto" role="region" aria-label="Vessel registry table" tabIndex={0}>
-              <table className="responsive-table w-full text-left text-sm md:min-w-[700px]">
-                <thead><tr className="border-b border-gold-line text-slate"><th scope="col" className="px-3 py-3">Vessel</th><th scope="col" className="px-3 py-3">Type</th><th scope="col" className="px-3 py-3">Deck area</th><th scope="col" className="px-3 py-3">Max payload</th><th scope="col" className="px-3 py-3">Status</th><th scope="col" className="px-3 py-3">Registry</th><th scope="col" className="px-3 py-3 text-right">Action</th></tr></thead>
-                <tbody>{vessels.map((vessel) => (
-                  <tr key={vessel.vessel_id} className="border-b border-gray-100 last:border-0">
-                    <td data-label="Vessel" className="px-3 py-4 font-semibold text-heading">{vessel.vessel_name}</td>
-                    <td data-label="Type" className="px-3 py-4 text-textPrimary">{vessel.vessel_type.replaceAll('_', ' ')}</td>
-                    <td data-label="Deck area" className="px-3 py-4 text-textPrimary">{numberValue(vessel.total_deck_sqft).toLocaleString('en-PH')} sq.ft</td>
-                    <td data-label="Max payload" className="px-3 py-4 text-textPrimary">{numberValue(vessel.max_cargo_weight_tons).toLocaleString('en-PH')} tons</td>
-                    <td data-label="Status" className="px-3 py-4 text-textPrimary">{vessel.status}</td>
-                    <td data-label="Registry" className="px-3 py-4 text-textPrimary">{vessel.is_active ? 'Active' : 'Inactive'}</td>
-                    <td data-label="Action" className="px-3 py-4 text-right"><Button type="button" variant="ghost" size="sm" aria-label={`Edit status for vessel ${vessel.vessel_name}`} onClick={() => startEditVessel(vessel)}>Edit status</Button></td>
+              <table className="responsive-table w-full text-left text-sm md:min-w-[600px]">
+                <thead><tr className="border-b border-gold-line text-slate"><th scope="col" className="px-3 py-3">Vessel</th><th scope="col" className="px-3 py-3">Type</th><th scope="col" className="px-3 py-3">Deck Area</th><th scope="col" className="px-3 py-3">Status</th><th scope="col" className="px-3 py-3 text-right">Action</th></tr></thead>
+                <tbody>{vessels.map((v) => (
+                  <tr key={v.vessel_id} className="border-b border-gray-100 last:border-0">
+                    <td data-label="Vessel" className="px-3 py-4 font-semibold text-heading">{v.vessel_name}</td>
+                    <td data-label="Type" className="px-3 py-4">{v.vessel_type.replaceAll('_', ' ')}</td>
+                    <td data-label="Deck Area" className="px-3 py-4">{numberValue(v.total_deck_sqft).toLocaleString()} sq.ft</td>
+                    <td data-label="Status" className="px-3 py-4">{v.status}</td>
+                    <td data-label="Action" className="px-3 py-4 text-right"><Button variant="ghost" size="sm" aria-label={`Edit vessel ${v.vessel_name}`} onClick={() => startEditVessel(v)}>Edit</Button></td>
                   </tr>
                 ))}</tbody>
               </table>
             </div>
           )}
         </section>
-      ) : (
-        <section className="card-base p-5 sm:p-6" aria-label="Port registry">
+      )}
+
+      {tab === 'voyages' && (
+        <section className="card-base p-5 sm:p-6">
+          <CardHeader icon="Calendar" title="Voyages" className="px-0 pt-0 pb-5" />
+          {voyagesLoading ? <div className="h-36 animate-pulse rounded-lg bg-page" /> : voyagesError ? (
+            <div className="rounded-lg border border-error/30 bg-error/5 p-4">
+              <p className="text-sm text-textPrimary">{voyagesError}</p>
+              <Button type="button" variant="secondary" size="sm" className="mt-3" onClick={() => { setVoyagesLoading(true); setVoyagesError(''); void loadVoyages() }}>Retry</Button>
+            </div>
+          ) : voyages.length === 0 ? (
+            <div className="rounded-lg bg-page p-5 text-sm text-slate">No voyages scheduled.</div>
+          ) : (
+            <div className="overflow-x-auto" role="region" aria-label="Voyage schedule table" tabIndex={0}>
+              <table className="responsive-table w-full text-left text-sm md:min-w-[680px]">
+                <thead><tr className="border-b border-gold-line text-slate"><th scope="col" className="px-3 py-3">Voyage</th><th scope="col" className="px-3 py-3">Vessel</th><th scope="col" className="px-3 py-3">Route</th><th scope="col" className="px-3 py-3">Departure</th><th scope="col" className="px-3 py-3">Status</th><th scope="col" className="px-3 py-3 text-right">Action</th></tr></thead>
+                <tbody>{voyages.map((v) => (
+                  <tr key={v.voyage_id} className="border-b border-gray-100 last:border-0">
+                    <td data-label="Voyage" className="px-3 py-4 font-mono font-semibold text-heading">{v.voyage_number}</td>
+                    <td data-label="Vessel" className="px-3 py-4 font-medium">{v.vessel_name}</td>
+                    <td data-label="Route" className="px-3 py-4 text-xs text-slate">{v.origin_port_code} → {v.destination_port_code}</td>
+                    <td data-label="Departure" className="px-3 py-4 text-xs">{formatDateTime(v.departure)}</td>
+                    <td data-label="Status" className="px-3 py-4"><StatusBadge variant={voyageStatusVariant(v.voyage_status)}>{v.voyage_status}</StatusBadge></td>
+                    <td data-label="Action" className="px-3 py-4 text-right"><Button variant="ghost" size="sm" aria-label={`Update voyage ${v.voyage_number}`} onClick={() => startEditVoyage(v)}>Update</Button></td>
+                  </tr>
+                ))}</tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
+
+      {tab === 'ports' && (
+        <section className="card-base p-5 sm:p-6">
           <CardHeader icon="Home" title="Ports" className="px-0 pt-0 pb-5" />
-          {portsLoading ? <div className="h-36 animate-pulse rounded-lg bg-page" role="status" aria-label="Loading ports" /> : portsError ? (
-            <div className="rounded-lg border border-error/30 bg-error/5 p-4" role="alert">
+          {portsLoading ? <div className="h-36 animate-pulse rounded-lg bg-page" /> : portsError ? (
+            <div className="rounded-lg border border-error/30 bg-error/5 p-4">
               <p className="text-sm text-textPrimary">{portsError}</p>
-              <Button type="button" variant="secondary" size="sm" className="mt-3" aria-label="Retry port data" onClick={() => { setPortsLoading(true); setPortsError(''); void loadPorts() }}>Retry</Button>
+              <Button type="button" variant="secondary" size="sm" className="mt-3" onClick={() => { setPortsLoading(true); setPortsError(''); void loadPorts() }}>Retry</Button>
             </div>
           ) : ports.length === 0 ? (
-            <div className="rounded-lg bg-page p-5 text-sm text-slate">No ports in the registry yet. Add a port to make it available for route planning.</div>
+            <div className="rounded-lg bg-page p-5 text-sm text-slate">No ports found.</div>
           ) : (
             <div className="overflow-x-auto" role="region" aria-label="Port registry table" tabIndex={0}>
               <table className="responsive-table w-full text-left text-sm md:min-w-[600px]">
-                <thead><tr className="border-b border-gold-line text-slate"><th scope="col" className="px-3 py-3">Code</th><th scope="col" className="px-3 py-3">Port</th><th scope="col" className="px-3 py-3">City</th><th scope="col" className="px-3 py-3">Province</th><th scope="col" className="px-3 py-3 text-right">Action</th></tr></thead>
-                <tbody>{ports.map((port) => (
-                  <tr key={port.port_id} className="border-b border-gray-100 last:border-0">
-                    <td data-label="Code" className="px-3 py-4 font-mono font-semibold text-heading">{port.port_code}</td>
-                    <td data-label="Port" className="px-3 py-4 font-medium text-textPrimary">{port.port_name}</td>
-                    <td data-label="City" className="px-3 py-4 text-textPrimary">{port.city}</td>
-                    <td data-label="Province" className="px-3 py-4 text-textPrimary">{port.province}</td>
-                    <td data-label="Action" className="px-3 py-4 text-right"><Button type="button" variant="ghost" size="sm" aria-label={`Edit port ${port.port_code}`} onClick={() => startEditPort(port)}>Edit</Button></td>
+                <thead><tr className="border-b border-gold-line text-slate"><th scope="col" className="px-3 py-3">Code</th><th scope="col" className="px-3 py-3">Port</th><th scope="col" className="px-3 py-3">Location</th><th scope="col" className="px-3 py-3 text-right">Action</th></tr></thead>
+                <tbody>{ports.map((p) => (
+                  <tr key={p.port_id} className="border-b border-gray-100 last:border-0">
+                    <td data-label="Code" className="px-3 py-4 font-mono font-semibold text-heading">{p.port_code}</td>
+                    <td data-label="Port" className="px-3 py-4 font-medium">{p.port_name}</td>
+                    <td data-label="Location" className="px-3 py-4 text-xs text-slate">{p.city}, {p.province}</td>
+                    <td data-label="Action" className="px-3 py-4 text-right"><Button variant="ghost" size="sm" aria-label={`Edit port ${p.port_code}`} onClick={() => startEditPort(p)}>Edit</Button></td>
                   </tr>
                 ))}</tbody>
               </table>
