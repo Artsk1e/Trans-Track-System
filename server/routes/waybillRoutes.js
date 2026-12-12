@@ -27,14 +27,39 @@ router.post(
           error: 'voyage_id, shipper_id, consignee_id, cargo_type and cargo_sqft are required.'
         });
       }
-      if (cargo_sqft <= 0) {
-        return res.status(400).json({ success: false, error: 'cargo_sqft must be greater than 0.' });
+      if (!['ROLLING_CARGO', 'LOOSE_CARGO', 'CONTAINER'].includes(cargo_type)) {
+        return res.status(400).json({
+          success: false,
+          error: 'cargo_type must be ROLLING_CARGO, LOOSE_CARGO or CONTAINER.'
+        });
+      }
+      const sqftNum = Number(cargo_sqft);
+      if (!Number.isFinite(sqftNum) || sqftNum <= 0) {
+        return res.status(400).json({ success: false, error: 'cargo_sqft must be a positive number.' });
       }
       if (String(shipper_id) === String(consignee_id)) {
         return res.status(400).json({ success: false, error: 'Shipper and consignee must be different companies.' });
       }
-      if (booked_rooms != null && booked_rooms < 0) {
-        return res.status(400).json({ success: false, error: 'booked_rooms cannot be negative.' });
+      if (booked_rooms != null && (!Number.isFinite(Number(booked_rooms)) || Number(booked_rooms) < 0)) {
+        return res.status(400).json({ success: false, error: 'booked_rooms must be a non-negative number.' });
+      }
+      if (quantity != null && (!Number.isInteger(Number(quantity)) || Number(quantity) < 1)) {
+        return res.status(400).json({ success: false, error: 'quantity must be a positive integer.' });
+      }
+      if (total_weight_kg != null && (!Number.isFinite(Number(total_weight_kg)) || Number(total_weight_kg) < 0)) {
+        return res.status(400).json({ success: false, error: 'total_weight_kg must be a non-negative number.' });
+      }
+      if (freight_charge != null && (!Number.isFinite(Number(freight_charge)) || Number(freight_charge) < 0)) {
+        return res.status(400).json({ success: false, error: 'freight_charge must be a non-negative number.' });
+      }
+      if (payment_mode != null && !['PREPAID', 'COLLECT', 'ACCOUNT'].includes(payment_mode)) {
+        return res.status(400).json({ success: false, error: 'payment_mode must be PREPAID, COLLECT or ACCOUNT.' });
+      }
+      if (payment_status_code != null && !['UNPAID', 'PARTIAL', 'PAID'].includes(payment_status_code)) {
+        return res.status(400).json({ success: false, error: 'payment_status_code must be UNPAID, PARTIAL or PAID.' });
+      }
+      if (payment_status_code === 'PAID' && (!official_receipt_no || !String(official_receipt_no).trim())) {
+        return res.status(400).json({ success: false, error: 'official_receipt_no is required when booking as PAID.' });
       }
 
       const result = await engine.bookWaybill({

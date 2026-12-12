@@ -14,18 +14,6 @@ class WaybillStatusLog {
     );
     return new WaybillStatusLog(r.rows[0]);
   }
-
-  static async historyFor(waybillId) {
-    const r = await pool.query(
-      `SELECT sl.*, ws.status_name AS new_status_name
-       FROM waybill_status_log sl
-       JOIN waybill_statuses ws ON sl.new_status_id = ws.status_id
-       WHERE sl.waybill_id = $1
-       ORDER BY sl.logged_at ASC`,
-      [waybillId]
-    );
-    return r.rows.map((row) => new WaybillStatusLog(row));
-  }
 }
 
 module.exports = WaybillStatusLog;

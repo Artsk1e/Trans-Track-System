@@ -85,11 +85,16 @@ router.patch(
   authorizeRoles('ADMIN'),
   async (req, res, next) => {
     try {
-      const { payment_status } = req.body;
+      const { payment_status, official_receipt_no } = req.body;
       if (!payment_status) {
         return res.status(400).json({ success: false, error: 'payment_status is required.' });
       }
-      const updated = await GateClerkService.updatePaymentStatus(req.params.id, payment_status, req.user.user_id);
+      const updated = await GateClerkService.updatePaymentStatus(
+        req.params.id,
+        payment_status,
+        req.user.user_id,
+        official_receipt_no
+      );
       res.json({ success: true, message: 'Payment status updated', data: updated });
     } catch (err) {
       if (err.statusCode) {

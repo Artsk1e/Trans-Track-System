@@ -1,8 +1,6 @@
 const pool = require('../db');
 const Waybill = require('../models/Waybill');
-const WaybillStatusLog = require('../models/WaybillStatusLog');
 const TruckArrival = require('../models/TruckArrival');
-const Voyage = require('../models/Voyage');
 
 // Service for Admin Operations (and legacy Gate Clerk alias) — orchestrates Waybill and TruckArrival
 const GateClerkService = {
@@ -42,13 +40,8 @@ const GateClerkService = {
 
   async checkInTruck(waybillId, gateClerkId) {
     // Atomic check-in: insert truck_arrivals + update waybill status
-    const client = await pool.connect();
-    try {
-      await client.query('BEGIN');
-      // Attribute audit-trigger rows to the acting user (schema/audit_triggers.sql)
-      await client.query(`SET LOCAL app.user_id = '${parseInt(gateClerkId, 10) || ''}'`);
-
-      const waybill = await Waybill.findWithStatus(waybillId);
+    return pool.withTransaction(async (client) => {
+      const waybill = await Waybill.findWithStatus(waybillId, client, true);
       if (!waybill) {
         throw Object.assign(new Error('Waybill not found'), { statusCode: 404 });
       }
@@ -74,41 +67,47 @@ const GateClerkService = {
         );
       }
 
-      await client.query('COMMIT');
       return arrival;
-    } catch (err) {
-      await client.query('ROLLBACK');
-      throw err;
-    } finally {
-      client.release();
-    }
+    }, gateClerkId);
   },
 
   async updateWaybillStatus(waybillId, statusCode, userId) {
-    const waybill = await Waybill.findWithStatus(waybillId);
-    if (!waybill) {
-      throw Object.assign(new Error('Waybill not found'), { statusCode: 404 });
-    }
-
     const normalizedStatus = String(statusCode).toUpperCase();
-    const statusRes = await pool.query(
-      'SELECT status_id FROM waybill_statuses WHERE status_code = $1',
-      [normalizedStatus]
-    );
-    if (statusRes.rows.length === 0) {
-      throw Object.assign(new Error('Invalid status code'), { statusCode: 400 });
+    if (normalizedStatus === 'GATE_CHECKED_IN') {
+      throw Object.assign(
+        new Error('Gate check-in must be recorded via POST /api/gate/check-in.'),
+        { statusCode: 400 }
+      );
     }
 
-    // Payment lifecycle rules (CONCERNS_AND_SYSTEM_ANALYSIS §7):
-    // - PREPAID must be PAID before LOADED
-    // - DELIVERED requires PAID unless payment_mode is ACCOUNT
-    if (normalizedStatus === 'LOADED' || normalizedStatus === 'DELIVERED') {
-      const payRes = await pool.query(
-        'SELECT payment_code FROM payment_statuses WHERE payment_id = $1',
-        [waybill.payment_status_id]
+    return pool.withTransaction(async (client) => {
+      const waybill = await Waybill.findWithStatus(waybillId, client, true);
+      if (!waybill) {
+        throw Object.assign(new Error('Waybill not found'), { statusCode: 404 });
+      }
+
+      const statusRes = await client.query(
+        'SELECT status_id FROM waybill_statuses WHERE status_code = $1',
+        [normalizedStatus]
       );
-      const paymentCode = payRes.rows[0]?.payment_code;
-      const isSettled = paymentCode === 'PAID';
+      if (statusRes.rows.length === 0) {
+        throw Object.assign(new Error('Invalid status code'), { statusCode: 400 });
+      }
+
+      if (
+        (normalizedStatus === 'IN_TRANSIT' || normalizedStatus === 'DELIVERED') &&
+        !['DEPARTED', 'ARRIVED'].includes(waybill.voyage_status)
+      ) {
+        throw Object.assign(
+          new Error(`Cannot mark as ${normalizedStatus} while voyage is ${waybill.voyage_status}.`),
+          { statusCode: 409 }
+        );
+      }
+
+      // Payment lifecycle rules (CONCERNS_AND_SYSTEM_ANALYSIS §7):
+      // - PREPAID must be PAID before LOADED
+      // - DELIVERED requires PAID unless payment_mode is ACCOUNT
+      const isSettled = waybill.payment_code === 'PAID';
       const isAccount = waybill.payment_mode === 'ACCOUNT';
 
       if (normalizedStatus === 'LOADED' && waybill.payment_mode === 'PREPAID' && !isSettled) {
@@ -120,59 +119,68 @@ const GateClerkService = {
           { statusCode: 409 }
         );
       }
-    }
 
-    const client = await pool.connect();
-    try {
-      await client.query('BEGIN');
-      await client.query(`SET LOCAL app.user_id = '${parseInt(userId, 10) || ''}'`);
       await waybill.transitionStatus(
         statusRes.rows[0].status_id, userId, null, `Status updated to ${normalizedStatus}`, client
       );
-      await client.query('COMMIT');
-    } catch (err) {
-      await client.query('ROLLBACK');
-      throw err;
-    } finally {
-      client.release();
-    }
-    return { waybill_id: waybillId, status: normalizedStatus };
+      return { waybill_id: waybillId, status: normalizedStatus };
+    }, userId);
   },
 
-  async updatePaymentStatus(waybillId, paymentStatusCode, userId) {
+  async updatePaymentStatus(waybillId, paymentStatusCode, userId, officialReceiptNo) {
     const normalizedCode = String(paymentStatusCode).toUpperCase();
-    const psRes = await pool.query(
-      'SELECT payment_id, payment_name FROM payment_statuses WHERE payment_code = $1',
-      [normalizedCode]
-    );
-    if (psRes.rows.length === 0) {
-      throw Object.assign(new Error('Invalid payment status code'), { statusCode: 400 });
-    }
-    const { payment_id: paymentId, payment_name: paymentName } = psRes.rows[0];
+    const PAYMENT_TRANSITIONS = {
+      UNPAID: ['PARTIAL', 'PAID'],
+      PARTIAL: ['PAID', 'REFUNDED'],
+      PAID: ['REFUNDED'],
+      REFUNDED: []
+    };
 
-    const client = await pool.connect();
-    try {
-      await client.query('BEGIN');
-      await client.query(`SET LOCAL app.user_id = '${parseInt(userId, 10) || ''}'`);
-      const res = await client.query(
-        'UPDATE waybills SET payment_status_id = $1 WHERE waybill_id = $2 RETURNING *',
-        [paymentId, waybillId]
+    return pool.withTransaction(async (client) => {
+      const psRes = await client.query(
+        'SELECT payment_id, payment_name FROM payment_statuses WHERE payment_code = $1',
+        [normalizedCode]
       );
-      if (res.rowCount === 0) {
+      if (psRes.rows.length === 0) {
+        throw Object.assign(new Error('Invalid payment status code'), { statusCode: 400 });
+      }
+      const { payment_id: paymentId, payment_name: paymentName } = psRes.rows[0];
+
+      const waybill = await Waybill.findWithStatus(waybillId, client, true);
+      if (!waybill) {
         throw Object.assign(new Error('Waybill not found'), { statusCode: 404 });
       }
-      await client.query('COMMIT');
+      if (waybill.payment_code !== normalizedCode) {
+        const allowed = PAYMENT_TRANSITIONS[waybill.payment_code] || [];
+        if (!allowed.includes(normalizedCode)) {
+          throw Object.assign(
+            new Error(`Cannot transition payment status from ${waybill.payment_code} to ${normalizedCode}.`),
+            { statusCode: 409 }
+          );
+        }
+        if (normalizedCode === 'REFUNDED' && waybill.status_code === 'DELIVERED') {
+          throw Object.assign(
+            new Error('Cannot refund payment after cargo has been DELIVERED.'),
+            { statusCode: 409 }
+          );
+        }
+      }
+
+      const trimmedOr = officialReceiptNo ? String(officialReceiptNo).trim() : null;
+      const res = await client.query(
+        `UPDATE waybills
+         SET payment_status_id = $1,
+             official_receipt_no = COALESCE($2, official_receipt_no)
+         WHERE waybill_id = $3
+         RETURNING *`,
+        [paymentId, trimmedOr, waybillId]
+      );
       return {
         ...res.rows[0],
         payment_status: paymentName,
         payment_status_code: normalizedCode
       };
-    } catch (err) {
-      await client.query('ROLLBACK');
-      throw err;
-    } finally {
-      client.release();
-    }
+    }, userId);
   }
 };
 

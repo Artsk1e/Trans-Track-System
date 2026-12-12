@@ -32,18 +32,6 @@ class User {
     );
     return new User(r.rows[0]);
   }
-
-  // verifyPassword(plainPassword) from the class diagram
-  async verifyPassword(plainPassword) {
-    const bcrypt = require('bcrypt');
-    if (!this.password_hash) return false;
-    return bcrypt.compare(plainPassword, this.password_hash);
-  }
-
-  // authorize(requiredRole) from the class diagram — ADMIN passes everything
-  authorize(requiredRole) {
-    return this.role === requiredRole || this.role === 'ADMIN';
-  }
 }
 
 module.exports = User;

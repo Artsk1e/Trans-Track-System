@@ -28,9 +28,15 @@ class AutoDeductionEngine {
         throw Object.assign(new Error('Invalid payment status code'), { statusCode: 400 });
       }
 
-      const voyage = await Voyage.find(waybillData.voyage_id);
+      const voyage = await Voyage.find(waybillData.voyage_id, client);
       if (!voyage) {
         throw Object.assign(new Error('Voyage not found'), { statusCode: 404 });
+      }
+      if (!['SCHEDULED', 'BOARDING'].includes(voyage.voyage_status)) {
+        throw Object.assign(
+          new Error(`Cannot book waybill onto voyage in status ${voyage.voyage_status}.`),
+          { statusCode: 409 }
+        );
       }
 
       // Domain rule: compute freight when not provided (Waybill.computeFreight)
@@ -81,10 +87,10 @@ class AutoDeductionEngine {
   }
 
   // Cancels a waybill: restores capacity + removes the record, atomically.
-  // Only allowed while the waybill is still BOOKED (not yet gate-checked-in / loaded).
+  // Only allowed while the waybill is still BOOKED and UNPAID.
   async cancelWaybill(waybillId, userId) {
     return this.pool.withTransaction(async (client) => {
-      const waybill = await Waybill.findWithStatus(waybillId);
+      const waybill = await Waybill.findWithStatus(waybillId, client, true);
       if (!waybill) {
         throw Object.assign(new Error('Waybill not found'), { statusCode: 404 });
       }
@@ -94,8 +100,17 @@ class AutoDeductionEngine {
           { statusCode: 409 }
         );
       }
+      if (waybill.payment_code !== 'UNPAID') {
+        throw Object.assign(
+          new Error(`Cannot cancel waybill with payment status ${waybill.payment_code}. Only UNPAID waybills can be cancelled.`),
+          { statusCode: 409 }
+        );
+      }
 
-      const voyage = await Voyage.find(waybill.voyage_id);
+      const voyage = await Voyage.find(waybill.voyage_id, client);
+      if (!voyage) {
+        throw Object.assign(new Error('Associated voyage not found'), { statusCode: 404 });
+      }
 
       // Restore capacity first, then delete (waybill_status_log & truck_arrivals cascade)
       const restored = await voyage.restoreCapacity(

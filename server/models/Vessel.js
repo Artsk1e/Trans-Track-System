@@ -23,15 +23,6 @@ class Vessel extends BaseEntity {
     return new Vessel(r.rows[0]);
   }
 
-  // hasAvailableCapacity(sqft, rooms) from the class diagram:
-  // an operationally-active vessel can physically hold the cargo footprint
-  hasAvailableCapacity(sqft, rooms) {
-    return Boolean(this.is_active) &&
-      this.status === 'ACTIVE' &&
-      Number(this.total_deck_sqft) >= Number(sqft) &&
-      this.total_cabin_rooms >= Number(rooms || 0);
-  }
-
   // updateOperationalStatus(newStatus) from the class diagram
   async updateOperationalStatus(newStatus) {
     const r = await pool.query(

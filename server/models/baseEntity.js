@@ -1,28 +1,12 @@
-// Abstract base classes from the class diagram:
+// Base classes for domain entities:
 // BaseEntity <- BaseAuditEntity <- domain entities
 
 class BaseEntity {
   constructor(row = {}) {
     Object.assign(this, row);
   }
-
-  getCreatedAt() {
-    return this.created_at || null;
-  }
-
-  getUpdatedAt() {
-    return this.updated_at || null;
-  }
 }
 
-class BaseAuditEntity extends BaseEntity {
-  getCreatedBy() {
-    return this.created_by ?? null;
-  }
-
-  getUpdatedBy() {
-    return this.updated_by ?? null;
-  }
-}
+class BaseAuditEntity extends BaseEntity {}
 
 module.exports = { BaseEntity, BaseAuditEntity };

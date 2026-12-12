@@ -39,21 +39,6 @@ router.get(
   }
 );
 
-// Legacy alias from previous /api/operations/metrics
-router.get(
-  '/metrics',
-  authenticateToken,
-  authorizeRoles('EXECUTIVE', 'ADMIN'),
-  async (req, res, next) => {
-    try {
-      const metrics = await ExecutiveService.getOperationalMetrics();
-      res.json({ success: true, data: metrics });
-    } catch (err) {
-      next(err);
-    }
-  }
-);
-
 // @route   GET /api/executive/voyages/:id/capacity
 // @desc    Capacity drill-down per voyage
 // @access  EXECUTIVE, ADMIN

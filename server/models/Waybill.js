@@ -1,6 +1,7 @@
 const { BaseAuditEntity } = require('./baseEntity');
 const crypto = require('crypto');
 const pool = require('../db');
+const { JWT_SECRET } = require('../config');
 const WaybillStatusLog = require('./WaybillStatusLog');
 
 // Freight rates (PHP) — demo domain rule; per sqft except containers (flat per unit)
@@ -12,32 +13,50 @@ const FREIGHT_RATES = {
 const ROOM_RATE = 500;
 
 class Waybill extends BaseAuditEntity {
-  static async find(waybillId) {
-    const r = await pool.query('SELECT * FROM waybills WHERE waybill_id = $1', [waybillId]);
-    return r.rows[0] ? new Waybill(r.rows[0]) : null;
-  }
-
-  static async findWithStatus(waybillId) {
-    const r = await pool.query(
-      `SELECT w.*, ws.status_code, ws.status_id AS status_id_ref
+  static async findWithStatus(waybillId, client, forUpdate = false) {
+    const conn = client || pool;
+    const lock = forUpdate ? ' FOR UPDATE OF w' : '';
+    const r = await conn.query(
+      `SELECT w.*, ws.status_code, ws.status_id AS status_id_ref,
+              ps.payment_code, v.voyage_status
        FROM waybills w
        JOIN waybill_statuses ws ON w.current_status_id = ws.status_id
-       WHERE w.waybill_id = $1`,
+       JOIN payment_statuses ps ON w.payment_status_id = ps.payment_id
+       JOIN voyages v ON w.voyage_id = v.voyage_id
+       WHERE w.waybill_id = $1${lock}`,
       [waybillId]
     );
     return r.rows[0] ? new Waybill(r.rows[0]) : null;
   }
 
-  // Generates a sequential waybill ID: WB-YYYY-NNNNNN
+  // Deterministic, secret-seeded bijection over 5-digit numbers: YY + 5 digits (e.g. 2613678).
+  // Multiplier ends in {1,3,7,9} so gcd(mult, 100000) === 1 (zero collisions across 1..100000).
+  static deriveSeededNumber(seq, yy) {
+    const seedKey = process.env.WAYBILL_SEED_SECRET || JWT_SECRET;
+    const digest = crypto.createHmac('sha256', seedKey).update(`waybill-seed-${yy}`).digest();
+    const coprimeLastDigit = [1, 3, 7, 9][digest[2] & 3];
+    const mult = ((digest.readUInt16BE(0) % 8999) + 1000) * 10 + coprimeLastDigit;
+    const offset = digest.readUInt32BE(4) % 100000;
+    const permuted = (Number(seq) * mult + offset) % 100000;
+    return `${yy}${String(permuted).padStart(5, '0')}`;
+  }
+
+  // Generates a unique seeded 7-digit waybill ID: YYXXXXX (PHT year, serialized per tx)
   static async generateWaybillId(client) {
-    const year = new Date().getFullYear();
-    const prefix = `WB-${year}-`;
-    const res = await client.query(
-      'SELECT COALESCE(MAX(waybill_id), $1) AS last FROM waybills WHERE waybill_id LIKE $2',
-      [prefix + '000000', prefix + '%']
+    await client.query('SELECT pg_advisory_xact_lock(20261212)');
+    const year = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila', year: 'numeric' }).format(new Date());
+    const yy = year.slice(-2);
+    const countRes = await client.query(
+      'SELECT COUNT(*)::INT AS cnt FROM waybills WHERE waybill_id ~ $1',
+      [`^${yy}[0-9]{5}$`]
     );
-    const lastNum = parseInt(res.rows[0].last.slice(-6), 10) || 0;
-    return prefix + String(lastNum + 1).padStart(6, '0');
+    let seq = (countRes.rows[0]?.cnt || 0) + 1;
+    for (let attempts = 0; attempts < 100000; attempts++) {
+      const candidate = Waybill.deriveSeededNumber(seq + attempts, yy);
+      const exists = await client.query('SELECT 1 FROM waybills WHERE waybill_id = $1', [candidate]);
+      if (exists.rowCount === 0) return candidate;
+    }
+    throw Object.assign(new Error(`Yearly waybill capacity exhausted for 20${yy}.`), { statusCode: 409 });
   }
 
   // create(client, data) — accepts a transaction client for atomic booking

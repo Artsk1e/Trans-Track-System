@@ -2,15 +2,8 @@ const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
-require('dotenv').config();
-const pool = require('./db');
-
-// Fail fast in production on a missing/placeholder JWT secret
-const isProd = process.env.NODE_ENV === 'production';
-if (isProd && (!process.env.JWT_SECRET || process.env.JWT_SECRET.includes('change_this') || process.env.JWT_SECRET.includes('super_secret'))) {
-  console.error('FATAL: JWT_SECRET must be set to a strong value in production (openssl rand -hex 32).');
-  process.exit(1);
-}
+require('./config'); // Loads server/.env and validates required JWT_SECRET in all environments
+require('./db');
 
 const app = express();
 
@@ -35,7 +28,7 @@ app.use(cors({
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
   max: 1000, // Generous for a 6-user office; restart clears the in-memory counter in dev
-  skip: (req) => req.path === '/auth/login',
+  skip: (req) => req.path === '/auth/login' || req.path.startsWith('/public/waybills'),
   standardHeaders: true,
   legacyHeaders: false,
   message: { success: false, error: 'Too many requests from this IP, please try again after 15 minutes.' }
@@ -51,6 +44,15 @@ const authLimiter = rateLimit({
   message: { success: false, error: 'Too many login attempts from this IP, please try again after 15 minutes.' }
 });
 app.use('/api/auth/login', authLimiter);
+
+const publicTrackingLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 30, // Anti-enumeration cap on public waybill lookups per IP
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { success: false, error: 'Too many tracking lookups from this IP, please try again after 15 minutes.' }
+});
+app.use('/api/public/waybills', publicTrackingLimiter);
 
 // 4. Body parsing middleware
 app.use(express.json({ limit: '100kb' }));
@@ -74,13 +76,23 @@ app.use('/api/waybills', waybillRoutes);
 app.use('/api/master', masterRoutes);
 
 
+// JSON 404 for unknown /api/* routes
+app.use('/api', (req, res) => {
+  res.status(404).json({ success: false, error: 'Endpoint not found.' });
+});
+
 // Centralized Error Handling Middleware
 app.use((err, req, res, next) => {
   console.error(err.stack);
-  res.status(500).json({
-    success: false,
-    error: process.env.NODE_ENV === 'production' ? 'Internal Server Error' : err.message
-  });
+  if (err.code === '22P02') {
+    return res.status(400).json({ success: false, error: 'Invalid identifier format.' });
+  }
+  const statusCode = err.statusCode || err.status || 500;
+  const message =
+    statusCode >= 500 && process.env.NODE_ENV === 'production'
+      ? 'Internal Server Error'
+      : err.message || 'Internal Server Error';
+  res.status(statusCode).json({ success: false, error: message });
 });
 
 const PORT = process.env.PORT || 5000;

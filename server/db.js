@@ -23,7 +23,9 @@ pool.withTransaction = async (fn, userId) => {
   try {
     await client.query('BEGIN');
     if (userId) {
-      await client.query(`SET LOCAL app.user_id = '${parseInt(userId, 10) || ''}'`);
+      await client.query("SELECT set_config('app.user_id', $1, true)", [
+        String(parseInt(userId, 10) || '')
+      ]);
     }
     const result = await fn(client);
     await client.query('COMMIT');

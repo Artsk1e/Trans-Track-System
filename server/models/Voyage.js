@@ -15,13 +15,16 @@ class Voyage extends BaseAuditEntity {
     return r.rows.map((row) => new Voyage(row));
   }
 
-  static async find(voyageId) {
-    const r = await pool.query('SELECT * FROM voyages WHERE voyage_id = $1', [voyageId]);
+  static async find(voyageId, client, forUpdate = false) {
+    const conn = client || pool;
+    const lock = forUpdate ? ' FOR UPDATE' : '';
+    const r = await conn.query(`SELECT * FROM voyages WHERE voyage_id = $1${lock}`, [voyageId]);
     return r.rows[0] ? new Voyage(r.rows[0]) : null;
   }
 
-  static async hasOngoingVoyage(vesselId) {
-    const r = await pool.query(
+  static async hasOngoingVoyage(vesselId, client) {
+    const conn = client || pool;
+    const r = await conn.query(
       `SELECT voyage_id, voyage_number, voyage_status FROM voyages
        WHERE vessel_id = $1 AND voyage_status IN ('SCHEDULED', 'BOARDING', 'DEPARTED')
        LIMIT 1`,
@@ -31,8 +34,9 @@ class Voyage extends BaseAuditEntity {
   }
 
   // New voyages always start at full vessel capacity (deduction baseline)
-  static async create({ vessel_id, origin_port_id, destination_port_id, voyage_number, departure, estimated_arrival }) {
-    const r = await pool.query(
+  static async create({ vessel_id, origin_port_id, destination_port_id, voyage_number, departure, estimated_arrival }, client) {
+    const conn = client || pool;
+    const r = await conn.query(
       `INSERT INTO voyages (vessel_id, origin_port_id, destination_port_id, voyage_number, departure, estimated_arrival, remaining_sqft, remaining_rooms)
        SELECT $1, $2, $3, $4, $5, $6, total_deck_sqft, total_cabin_rooms
        FROM vessels WHERE vessel_id = $1
@@ -44,7 +48,7 @@ class Voyage extends BaseAuditEntity {
 
   // deductCapacity(sqft, rooms) from the class diagram.
   // Accepts a transaction client so the AutoDeductionEngine can compose it atomically.
-  // Returns the new remaining capacity, or null when capacity is insufficient.
+  // Returns the new remaining capacity, or null when capacity is insufficient or voyage is not bookable.
   async deductCapacity(client, cargoSqft, bookedRooms) {
     const conn = client || pool;
     const r = await conn.query(
@@ -52,6 +56,7 @@ class Voyage extends BaseAuditEntity {
        SET remaining_sqft = remaining_sqft - $1,
            remaining_rooms = remaining_rooms - $2
        WHERE voyage_id = $3
+         AND voyage_status IN ('SCHEDULED', 'BOARDING')
          AND remaining_sqft >= $1
          AND remaining_rooms >= $2
        RETURNING remaining_sqft, remaining_rooms`,
@@ -83,8 +88,9 @@ class Voyage extends BaseAuditEntity {
   }
 
   // updateStatus(status) from the class diagram
-  async updateStatus(status) {
-    const r = await pool.query(
+  async updateStatus(status, client) {
+    const conn = client || pool;
+    const r = await conn.query(
       'UPDATE voyages SET voyage_status = $1 WHERE voyage_id = $2 RETURNING *',
       [status, this.voyage_id]
     );

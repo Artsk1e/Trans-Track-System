@@ -1,20 +1,10 @@
 const pool = require('../db');
-const bcrypt = require('bcrypt');
 const User = require('../models/User');
 
 // Service for Admin Role
 const AdminService = {
   async getUsers() {
     return await User.all();
-  },
-
-  async createUser({ username, password, first_name, last_name, role }) {
-    const existing = await User.findByUsername(username);
-    if (existing) {
-      throw Object.assign(new Error('Username is already taken.'), { statusCode: 409 });
-    }
-    const password_hash = await bcrypt.hash(password, 10);
-    return await User.create({ username, password_hash, first_name, last_name, role });
   },
 
   async getAuditLogs(tableName, limit = 50) {
@@ -30,10 +20,20 @@ const AdminService = {
       values.push(tableName);
     }
     query += ` ORDER BY al.changed_at DESC LIMIT $${values.length + 1}`;
-    values.push(limit);
+    const safeLimit = Math.min(Math.max(Number(limit) || 50, 1), 200);
+    values.push(safeLimit);
 
     const result = await pool.query(query, values);
-    return result.rows;
+    const scrub = (obj) => {
+      if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return obj;
+      const { password_hash: _omitted, ...rest } = obj;
+      return rest;
+    };
+    return result.rows.map((row) => ({
+      ...row,
+      old_data: scrub(row.old_data),
+      new_data: scrub(row.new_data)
+    }));
   }
 };
 

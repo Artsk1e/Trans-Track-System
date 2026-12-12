@@ -4,9 +4,9 @@ const jwt = require('jsonwebtoken');
 const { body, validationResult } = require('express-validator');
 const User = require('../models/User');
 const { authenticateToken, authorizeRoles } = require('../middleware/authMiddleware');
+const { JWT_SECRET } = require('../config');
 
 const router = express.Router();
-const JWT_SECRET = process.env.JWT_SECRET || 'super_secret_jwt_key_trans_track';
 
 // @route   POST /api/auth/register
 // @desc    Register a new user (ADMIN only — bootstrap users come from schema seeds)
@@ -16,16 +16,16 @@ router.post(
   authenticateToken,
   authorizeRoles('ADMIN'),
   [
-    body('username', 'Username is required').not().isEmpty(),
-    body('password', 'Password must be 6+ characters long').isLength({ min: 6 }),
-    body('first_name', 'First name is required').not().isEmpty(),
-    body('last_name', 'Last name is required').not().isEmpty(),
-    body('role', 'Valid role required').isIn(['GATE_CLERK', 'EXECUTIVE', 'ADMIN'])
+    body('username', 'Username is required').trim().notEmpty().isLength({ max: 50 }),
+    body('password', 'Password must be at least 10 characters long').isLength({ min: 10 }),
+    body('first_name', 'First name is required').trim().notEmpty().isLength({ max: 50 }),
+    body('last_name', 'Last name is required').trim().notEmpty().isLength({ max: 50 }),
+    body('role', 'Role must be ADMIN or EXECUTIVE').isIn(['EXECUTIVE', 'ADMIN'])
   ],
   async (req, res, next) => {
     const errors = validationResult(req);
     if (!errors.isEmpty()) {
-      return res.status(400).json({ success: false, errors: errors.array() });
+      return res.status(400).json({ success: false, error: errors.array()[0].msg, errors: errors.array() });
     }
 
     try {
@@ -127,49 +127,5 @@ router.post(
     }
   }
 );
-
-// @route   POST /api/auth/refresh
-// @desc    Refresh access token
-// @access  Public
-router.post('/refresh', (req, res) => {
-  const { refreshToken, token } = req.body;
-  const currentToken = refreshToken || token;
-  if (!currentToken) {
-    return res.status(400).json({ success: false, error: 'Token is required' });
-  }
-
-  try {
-    // Expired tokens are NOT refreshable — re-login required.
-    const decoded = jwt.verify(currentToken, JWT_SECRET);
-    const newPayload = {
-      user_id: decoded.user_id,
-      username: decoded.username,
-      role: decoded.role
-    };
-    const newToken = jwt.sign(newPayload, JWT_SECRET, { expiresIn: '8h' });
-    res.json({
-      success: true,
-      data: { accessToken: newToken },
-      token: newToken
-    });
-  } catch (err) {
-    res.status(401).json({ success: false, error: 'Invalid token' });
-  }
-});
-
-// @route   GET /api/auth/me
-// @desc    Get current user profile
-// @access  Protected
-router.get('/me', authenticateToken, async (req, res, next) => {
-  try {
-    const user = await User.findById(req.user.user_id);
-    if (!user) {
-      return res.status(404).json({ success: false, error: 'User not found' });
-    }
-    res.json({ success: true, data: user });
-  } catch (err) {
-    next(err);
-  }
-});
 
 module.exports = router;

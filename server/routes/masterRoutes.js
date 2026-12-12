@@ -29,7 +29,10 @@ router.post('/clients', authorizeRoles(...OPERATIONS_STAFF), async (req, res, ne
     }
     const client = await MasterService.createClient({ client_type, company_name, contact_person, phone_number, email: req.body.email });
     res.status(201).json({ success: true, data: client, message: 'Client created' });
-  } catch (e) { next(e); }
+  } catch (e) {
+    if (e.statusCode || e.status) return res.status(e.statusCode || e.status).json({ success: false, error: e.message });
+    next(e);
+  }
 });
 
 router.patch('/clients/:id', authorizeRoles(...OPERATIONS_STAFF), async (req, res, next) => {
@@ -40,7 +43,10 @@ router.patch('/clients/:id', authorizeRoles(...OPERATIONS_STAFF), async (req, re
     const client = await MasterService.updateClient(req.params.id, req.body);
     if (!client) return res.status(404).json({ success: false, error: 'Client not found or nothing to update' });
     res.json({ success: true, data: client, message: 'Client updated' });
-  } catch (e) { next(e); }
+  } catch (e) {
+    if (e.statusCode || e.status) return res.status(e.statusCode || e.status).json({ success: false, error: e.message });
+    next(e);
+  }
 });
 
 // ---------------------------------------------------------------------------
@@ -59,9 +65,21 @@ router.post('/vessels', authorizeRoles(...ADMIN_ONLY), async (req, res, next) =>
         error: 'vessel_type (PASSENGER_CARGO|CARGO_ONLY|RORO), vessel_name and total_deck_sqft are required.'
       });
     }
+    if (!Number.isFinite(Number(total_deck_sqft)) || Number(total_deck_sqft) <= 0) {
+      return res.status(400).json({ success: false, error: 'total_deck_sqft must be a positive number.' });
+    }
+    if (max_cargo_weight_tons != null && (!Number.isFinite(Number(max_cargo_weight_tons)) || Number(max_cargo_weight_tons) < 0)) {
+      return res.status(400).json({ success: false, error: 'max_cargo_weight_tons must be a non-negative number.' });
+    }
+    if (max_teu_capacity != null && (!Number.isFinite(Number(max_teu_capacity)) || Number(max_teu_capacity) < 0)) {
+      return res.status(400).json({ success: false, error: 'max_teu_capacity must be a non-negative number.' });
+    }
     const vessel = await MasterService.createVessel({ vessel_type, vessel_name, total_deck_sqft, max_cargo_weight_tons, max_teu_capacity, status: req.body.status });
     res.status(201).json({ success: true, data: vessel, message: 'Vessel created' });
-  } catch (e) { next(e); }
+  } catch (e) {
+    if (e.statusCode || e.status) return res.status(e.statusCode || e.status).json({ success: false, error: e.message });
+    next(e);
+  }
 });
 
 router.patch('/vessels/:id', authorizeRoles(...ADMIN_ONLY), async (req, res, next) => {
@@ -72,7 +90,10 @@ router.patch('/vessels/:id', authorizeRoles(...ADMIN_ONLY), async (req, res, nex
     const vessel = await MasterService.updateVessel(req.params.id, req.body);
     if (!vessel) return res.status(404).json({ success: false, error: 'Vessel not found or nothing to update' });
     res.json({ success: true, data: vessel, message: 'Vessel updated' });
-  } catch (e) { next(e); }
+  } catch (e) {
+    if (e.statusCode || e.status) return res.status(e.statusCode || e.status).json({ success: false, error: e.message });
+    next(e);
+  }
 });
 
 // ---------------------------------------------------------------------------
@@ -129,10 +150,19 @@ router.post('/voyages', authorizeRoles('ADMIN'), async (req, res, next) => {
         error: 'vessel_id, origin_port_id, destination_port_id, voyage_number, departure and estimated_arrival are required.'
       });
     }
+    if (String(origin_port_id) === String(destination_port_id)) {
+      return res.status(400).json({ success: false, error: 'Origin and destination ports must be different.' });
+    }
+    const depDate = new Date(departure);
+    const etaDate = new Date(estimated_arrival);
+    if (Number.isNaN(depDate.getTime()) || Number.isNaN(etaDate.getTime()) || etaDate <= depDate) {
+      return res.status(400).json({ success: false, error: 'estimated_arrival must be a valid date after departure.' });
+    }
     const voyage = await MasterService.createVoyage({ vessel_id, origin_port_id, destination_port_id, voyage_number, departure, estimated_arrival });
     if (!voyage) return res.status(400).json({ success: false, error: 'Vessel not found.' });
     res.status(201).json({ success: true, data: voyage, message: 'Voyage created at full vessel capacity' });
   } catch (e) {
+    if (e.statusCode || e.status) return res.status(e.statusCode || e.status).json({ success: false, error: e.message });
     if (e.code === '23505') return res.status(409).json({ success: false, error: 'Voyage number already exists.' });
     if (e.code === '23503') return res.status(400).json({ success: false, error: 'Referenced vessel or port does not exist.' });
     next(e);
@@ -147,7 +177,10 @@ router.patch('/voyages/:id', authorizeRoles('ADMIN'), async (req, res, next) => 
     const voyage = await MasterService.updateVoyage(req.params.id, req.body);
     if (!voyage) return res.status(404).json({ success: false, error: 'Voyage not found or nothing to update' });
     res.json({ success: true, data: voyage, message: 'Voyage updated' });
-  } catch (e) { next(e); }
+  } catch (e) {
+    if (e.statusCode || e.status) return res.status(e.statusCode || e.status).json({ success: false, error: e.message });
+    next(e);
+  }
 });
 
 module.exports = router;

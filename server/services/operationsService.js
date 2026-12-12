@@ -1,22 +1,8 @@
 const pool = require('../db');
-const Waybill = require('../models/Waybill');
 const WaybillStatusLog = require('../models/WaybillStatusLog');
 
 // Service for OIC Loadmaster Role — orchestrates Waybill transitions
 const OicService = {
-  async getVoyages(status) {
-    // Queries the secure view instead of direct table
-    let query = 'SELECT * FROM v_voyage_operations';
-    const values = [];
-    if (status) {
-      query += ' WHERE voyage_status = $1';
-      values.push(status);
-    }
-    query += ' ORDER BY departure ASC';
-    const result = await pool.query(query, values);
-    return result.rows;
-  },
-
   async getVoyageWaybills(voyageId) {
     // All waybills assigned to a voyage for deck allocation planning
     const query = `
@@ -43,11 +29,7 @@ const OicService = {
 
   // Load waybills onto vessel: marks LOADED + logs transitions, atomic
   async loadWaybills(voyageId, waybillIds, userId) {
-    const client = await pool.connect();
-    try {
-      await client.query('BEGIN');
-      await client.query(`SET LOCAL app.user_id = '${parseInt(userId, 10) || ''}'`);
-
+    return pool.withTransaction(async (client) => {
       // Enforce PREPAID loading gate (CONCERNS_AND_SYSTEM_ANALYSIS §7)
       const unpaidPrepaid = await client.query(
         `SELECT w.waybill_id
@@ -103,19 +85,13 @@ const OicService = {
         [voyageId]
       );
 
-      await client.query('COMMIT');
       return {
         loaded_count: loaded.length,
         remaining_sqft: capacity.rows[0]?.remaining_sqft,
         remaining_rooms: capacity.rows[0]?.remaining_rooms,
         loaded_waybills: loaded
       };
-    } catch (err) {
-      await client.query('ROLLBACK');
-      throw err;
-    } finally {
-      client.release();
-    }
+    }, userId);
   }
 };
 

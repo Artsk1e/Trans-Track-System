@@ -4,23 +4,6 @@ const { authenticateToken, authorizeRoles } = require('../middleware/authMiddlew
 
 const router = express.Router();
 
-// @route   GET /api/operations/voyages
-// @desc    Get voyages with capacity for deck allocation
-// @access  ADMIN
-router.get(
-  '/voyages',
-  authenticateToken,
-  authorizeRoles('ADMIN'),
-  async (req, res, next) => {
-    try {
-      const voyages = await OicService.getVoyages(req.query.status);
-      res.json({ success: true, count: voyages.length, data: voyages });
-    } catch (err) {
-      next(err);
-    }
-  }
-);
-
 // @route   GET /api/operations/voyages/:id/waybills
 // @desc    Get waybills assigned to a voyage
 // @access  ADMIN
@@ -33,6 +16,9 @@ router.get(
       const waybills = await OicService.getVoyageWaybills(req.params.id);
       res.json({ success: true, count: waybills.length, data: waybills });
     } catch (err) {
+      if (err.statusCode) {
+        return res.status(err.statusCode).json({ success: false, error: err.message });
+      }
       next(err);
     }
   }
@@ -54,6 +40,9 @@ router.post(
       const result = await OicService.loadWaybills(req.params.id, waybill_ids, req.user.user_id);
       res.json({ success: true, data: result, message: `${result.loaded_count} waybill(s) loaded.` });
     } catch (err) {
+      if (err.statusCode) {
+        return res.status(err.statusCode).json({ success: false, error: err.message });
+      }
       next(err);
     }
   }

@@ -8,7 +8,7 @@ const PublicService = {
       SELECT
         w.waybill_id AS waybill_number,
         ws.status_name AS status,
-        c.company_name AS client_name,
+        NULL AS client_name,
         v.voyage_number,
         ves.vessel_name,
         p1.port_name AS origin_port,
@@ -18,7 +18,6 @@ const PublicService = {
         v.departure AS etd,
         v.estimated_arrival AS eta
       FROM waybills w
-      JOIN clients c ON w.shipper_id = c.client_id
       JOIN waybill_statuses ws ON w.current_status_id = ws.status_id
       JOIN voyages v ON w.voyage_id = v.voyage_id
       JOIN vessels ves ON v.vessel_id = ves.vessel_id

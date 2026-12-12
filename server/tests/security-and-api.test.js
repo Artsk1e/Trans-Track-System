@@ -87,4 +87,100 @@ describe('Security, Rate Limiting & API Contracts', () => {
     const remaining = Number(ipB.headers['ratelimit-remaining']);
     assert.equal(remaining, limit - 1);
   });
+
+  it('refuses to start in non-production when JWT_SECRET is weak or placeholder', async () => {
+    const exitCode = await new Promise((resolve) => {
+      const proc = spawn('node', ['server/server.js'], {
+        env: {
+          ...process.env,
+          NODE_ENV: 'development',
+          PORT: '5060',
+          JWT_SECRET: 'super_secret_jwt_key_trans_track'
+        },
+        stdio: 'ignore'
+      });
+      const timer = setTimeout(() => {
+        proc.kill();
+        resolve(0);
+      }, 1500);
+      proc.on('exit', (code) => {
+        clearTimeout(timer);
+        resolve(code ?? 1);
+      });
+    });
+    assert.notEqual(exitCode, 0, 'Server must exit non-zero when JWT_SECRET is a placeholder or < 32 chars');
+  });
+
+  it('enforces a dedicated rate limit (<= 30 req / 15m) on GET /api/public/waybills/:id (3.3)', async () => {
+    const res = await request('GET', '/api/public/waybills/2600000', {
+      headers: { 'X-Forwarded-For': '203.0.113.55' }
+    });
+    const limit = Number(res.headers['ratelimit-limit']);
+    assert.ok(Number.isFinite(limit) && limit > 0 && limit <= 30, `Expected public tracking rate limit <= 30, got ${res.headers['ratelimit-limit']}`);
+  });
+
+  it('generates seeded non-sequential YYXXXXX waybill numbers with zero collisions (3.3)', () => {
+    const Waybill = require('../models/Waybill');
+    assert.equal(typeof Waybill.deriveSeededNumber, 'function');
+    const seen = new Set();
+    for (let seq = 1; seq <= 2000; seq++) {
+      const id = Waybill.deriveSeededNumber(seq, '26');
+      assert.match(id, /^26\d{5}$/);
+      assert.ok(!seen.has(id), `Collision at seq ${seq}: ${id}`);
+      seen.add(id);
+    }
+    const first = Number(Waybill.deriveSeededNumber(1, '26'));
+    const second = Number(Waybill.deriveSeededNumber(2, '26'));
+    assert.notEqual(second - first, 1, 'Seeded waybill IDs must not increment sequentially by 1');
+  });
+
+  it('removes POST /api/auth/refresh so tokens cannot be refreshed indefinitely (3.4)', async () => {
+    const res = await request('POST', '/api/auth/refresh', { body: { token: 'anything' } });
+    assert.equal(res.status, 404);
+  });
+
+  it('strips password_hash from audit logs and clamps limit <= 200 (3.5)', async () => {
+    require('../config');
+    const adminToken = jwt.sign({ user_id: 1, username: 'admin', role: 'ADMIN' }, process.env.JWT_SECRET, { expiresIn: '1h' });
+    const res = await request('GET', '/api/admin/audit-logs?table=users&limit=5000', { token: adminToken });
+    assert.equal(res.status, 200);
+    assert.ok(Array.isArray(res.json?.data));
+    assert.ok(res.json.data.length <= 200);
+    for (const row of res.json.data) {
+      assert.equal(row.new_data?.password_hash, undefined);
+      assert.equal(row.old_data?.password_hash, undefined);
+    }
+  });
+
+  it('rejects invalid cargo_type and non-numeric cargo_sqft on POST /api/waybills with 400 (3.6)', async () => {
+    require('../config');
+    const adminToken = jwt.sign({ user_id: 1, username: 'admin', role: 'ADMIN' }, process.env.JWT_SECRET, { expiresIn: '1h' });
+    const res = await request('POST', '/api/waybills', {
+      token: adminToken,
+      body: {
+        voyage_id: 1,
+        shipper_id: 1,
+        consignee_id: 2,
+        cargo_type: 'INVALID_TYPE',
+        cargo_sqft: 'abc'
+      }
+    });
+    assert.equal(res.status, 400);
+  });
+
+  it('rejects legacy GATE_CLERK role and <10 char passwords on POST /api/auth/register (3.9)', async () => {
+    require('../config');
+    const adminToken = jwt.sign({ user_id: 1, username: 'admin', role: 'ADMIN' }, process.env.JWT_SECRET, { expiresIn: '1h' });
+    const roleRes = await request('POST', '/api/auth/register', {
+      token: adminToken,
+      body: { username: 'tmpclerk', password: 'StrongPassword123!', first_name: 'T', last_name: 'C', role: 'GATE_CLERK' }
+    });
+    assert.equal(roleRes.status, 400);
+
+    const shortPwRes = await request('POST', '/api/auth/register', {
+      token: adminToken,
+      body: { username: 'tmpadmin', password: 'short12', first_name: 'T', last_name: 'A', role: 'ADMIN' }
+    });
+    assert.equal(shortPwRes.status, 400);
+  });
 });

@@ -1,7 +1,16 @@
+const pool = require('../db');
 const Port = require('../models/Port');
 const Vessel = require('../models/Vessel');
 const Voyage = require('../models/Voyage');
 const Client = require('../models/Client');
+
+const VOYAGE_TRANSITIONS = {
+  SCHEDULED: ['BOARDING', 'CANCELLED'],
+  BOARDING: ['DEPARTED', 'CANCELLED'],
+  DEPARTED: ['ARRIVED'],
+  ARRIVED: [],
+  CANCELLED: []
+};
 
 // Master data encoding — thin delegation to the domain model classes
 const MasterService = {
@@ -37,19 +46,54 @@ const MasterService = {
   // VOYAGES ---------------------------------------------------------------
   listVoyages: () => Voyage.all(),
   async createVoyage(data) {
-    const ongoing = await Voyage.hasOngoingVoyage(data.vessel_id);
-    if (ongoing) {
-      const err = new Error(`Vessel already has an ongoing voyage (${ongoing.voyage_number} - ${ongoing.voyage_status}). It must be completed (ARRIVED) or cancelled before scheduling a new one.`);
-      err.status = 400;
-      throw err;
-    }
-    return Voyage.create(data);
+    return pool.withTransaction(async (client) => {
+      const vesselRes = await client.query(
+        'SELECT vessel_id, is_active, status FROM vessels WHERE vessel_id = $1 FOR UPDATE',
+        [data.vessel_id]
+      );
+      const vessel = vesselRes.rows[0];
+      if (!vessel) return null;
+      if (!vessel.is_active || vessel.status !== 'ACTIVE') {
+        throw Object.assign(
+          new Error(`Vessel is ${vessel.status} and cannot be scheduled for a voyage.`),
+          { statusCode: 409 }
+        );
+      }
+      const ongoing = await Voyage.hasOngoingVoyage(data.vessel_id, client);
+      if (ongoing) {
+        throw Object.assign(
+          new Error(`Vessel already has an ongoing voyage (${ongoing.voyage_number} - ${ongoing.voyage_status}). It must be completed (ARRIVED) or cancelled before scheduling a new one.`),
+          { statusCode: 409 }
+        );
+      }
+      return Voyage.create(data, client);
+    });
   },
   async updateVoyage(id, fields) {
-    const voyage = await Voyage.find(id);
-    if (!voyage) return null;
-    if (fields.voyage_status !== undefined) await voyage.updateStatus(fields.voyage_status);
-    return voyage;
+    return pool.withTransaction(async (client) => {
+      const voyage = await Voyage.find(id, client, true);
+      if (!voyage) return null;
+      if (fields.voyage_status !== undefined && fields.voyage_status !== voyage.voyage_status) {
+        const allowed = VOYAGE_TRANSITIONS[voyage.voyage_status] || [];
+        if (!allowed.includes(fields.voyage_status)) {
+          throw Object.assign(
+            new Error(`Cannot transition voyage from ${voyage.voyage_status} to ${fields.voyage_status}.`),
+            { statusCode: 409 }
+          );
+        }
+        await voyage.updateStatus(fields.voyage_status, client);
+        if (fields.voyage_status === 'DEPARTED') {
+          await client.query(
+            `UPDATE waybills w
+             SET current_status_id = (SELECT status_id FROM waybill_statuses WHERE status_code = 'IN_TRANSIT')
+             WHERE w.voyage_id = $1
+               AND w.current_status_id = (SELECT status_id FROM waybill_statuses WHERE status_code = 'LOADED')`,
+            [voyage.voyage_id]
+          );
+        }
+      }
+      return voyage;
+    });
   }
 };
 

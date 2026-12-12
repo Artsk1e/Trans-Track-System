@@ -21,30 +21,6 @@ router.get(
   }
 );
 
-// @route   POST /api/admin/users
-// @desc    Create a user
-// @access  ADMIN
-router.post(
-  '/users',
-  authenticateToken,
-  authorizeRoles('ADMIN'),
-  async (req, res, next) => {
-    try {
-      const { username, password, first_name, last_name, role } = req.body;
-      if (!username || !password || !first_name || !last_name || !role) {
-        return res.status(400).json({ success: false, error: 'username, password, first_name, last_name, role are required.' });
-      }
-      const user = await AdminService.createUser({ username, password, first_name, last_name, role });
-      res.status(201).json({ success: true, data: { id: user.user_id, username: user.username, role: user.role }, message: 'User created successfully' });
-    } catch (err) {
-      if (err.statusCode) {
-        return res.status(err.statusCode).json({ success: false, error: err.message });
-      }
-      next(err);
-    }
-  }
-);
-
 // @route   GET /api/admin/audit-logs
 // @desc    Query audit logs (optional ?table= &limit=)
 // @access  ADMIN
@@ -54,7 +30,9 @@ router.get(
   authorizeRoles('ADMIN'),
   async (req, res, next) => {
     try {
-      const logs = await AdminService.getAuditLogs(req.query.table, Number(req.query.limit) || 50);
+      const parsedLimit = Number(req.query.limit);
+      const safeLimit = Number.isFinite(parsedLimit) && parsedLimit > 0 ? Math.min(Math.trunc(parsedLimit), 200) : 50;
+      const logs = await AdminService.getAuditLogs(req.query.table, safeLimit);
       res.json({ success: true, count: logs.length, data: logs });
     } catch (err) {
       next(err);

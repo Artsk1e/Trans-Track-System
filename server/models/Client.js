@@ -21,19 +21,6 @@ class Client extends BaseAuditEntity {
     return new Client(r.rows[0]);
   }
 
-  // updateContact(phone, email) from the class diagram
-  async updateContact(phone_number, email) {
-    const r = await pool.query(
-      `UPDATE clients SET
-         phone_number = COALESCE($1, phone_number),
-         email = COALESCE($2, email)
-       WHERE client_id = $3 RETURNING *`,
-      [phone_number, email, this.client_id]
-    );
-    Object.assign(this, r.rows[0]);
-    return this;
-  }
-
   async updateDetails(fields) {
     const allowed = ['client_type', 'company_name', 'contact_person', 'phone_number', 'email'];
     const sets = [], values = [];

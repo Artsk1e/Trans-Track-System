@@ -5,11 +5,6 @@ class TruckArrival {
     Object.assign(this, row);
   }
 
-  static async find(arrivalId) {
-    const r = await pool.query('SELECT * FROM truck_arrivals WHERE arrival_id = $1', [arrivalId]);
-    return r.rows[0] ? new TruckArrival(r.rows[0]) : null;
-  }
-
   // create(client, data) — accepts a transaction client for atomic gate check-in
   static async create(client, { waybill_id, gate_clerk_id, eta_timestamp }) {
     const conn = client || pool;
