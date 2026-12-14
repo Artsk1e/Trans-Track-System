@@ -1,0 +1,104 @@
+flowchart TB
+    %% =========================================================
+    %% EXTERNAL POOL: SHIPPER / PUBLIC CLIENT
+    %% =========================================================
+    subgraph PoolClient["Shipper / Public Client"]
+        direction LR
+        C_Start(("Start"))
+        C_Req("Check Sailing Schedules & Submit Cargo")
+        C_Track("Track Shipment Status & History")
+        C_Recv("Receive Released Cargo")
+        C_End((("End")))
+
+        C_Start --> C_Req --> C_Track --> C_Recv --> C_End
+    end
+
+    %% =========================================================
+    %% INTERNAL POOL: TRANS-TRACK MARITIME OPERATIONS SYSTEM
+    %% =========================================================
+    subgraph PoolSystem["Trans-Track Maritime Operations System"]
+        direction TB
+
+        %% LANE 1: EXECUTIVE (READ-ONLY)
+        subgraph LaneExec["Executive (Read-Only)"]
+            direction LR
+            E_Start(("Start"))
+            E_Dash("Filter Voyages & Monitor Alerts")
+            E_Break("Inspect Revenue, Collections & Capacity")
+            E_Export("Export Analytics Report")
+            E_End((("End")))
+
+            E_Start --> E_Dash --> E_Break --> E_Export --> E_End
+        end
+
+        %% LANE 2: BRANCH ADMIN / OPERATIONS
+        subgraph LaneAdmin["Branch Admin / Operations"]
+            direction LR
+            A_Start(("Start"))
+            A_Book("Schedule Voyage & Book Waybill")
+            GW_Cap{"×"}
+            A_Reject((("End")))
+
+            GW_Fork{"+"}
+            A_Deduct("Auto-Deduct Deck Space & Log Audit")
+            A_Gate("Check In Truck at Gate & Stage Cargo")
+            GW_Join{"+"}
+
+            GW_Pay1{"×"}
+            A_ColPre("Collect Prepaid Freight at Cashier")
+            GW_Merge1{"×"}
+
+            A_Load("Load Cargo, Depart & Arrive at Port")
+
+            GW_Pay2{"×"}
+            A_ColDest("Collect Destination Freight")
+            GW_Merge2{"×"}
+
+            A_Deliv("Release & Mark Cargo Delivered")
+            A_End((("End")))
+
+            A_Start --> A_Book -->|"Deck Space Available?"| GW_Cap
+            GW_Cap -->|"No"| A_Reject
+            GW_Cap -->|"Yes"| GW_Fork
+
+            GW_Fork --> A_Deduct --> GW_Join
+            GW_Fork --> A_Gate --> GW_Join
+
+            GW_Join -->|"Prepaid Paid?"| GW_Pay1
+            GW_Pay1 -->|"Yes"| GW_Merge1
+            GW_Pay1 -->|"No"| A_ColPre --> GW_Merge1
+
+            GW_Merge1 --> A_Load -->|"Paid or Account?"| GW_Pay2
+            GW_Pay2 -->|"Yes"| GW_Merge2
+            GW_Pay2 -->|"No"| A_ColDest --> GW_Merge2
+
+            GW_Merge2 --> A_Deliv --> A_End
+        end
+    end
+
+    %% =========================================================
+    %% CROSS-POOL MESSAGE FLOWS (DASHED)
+    %% =========================================================
+    C_Req -.->|"Cargo Details"| A_Book
+    A_Deduct -.->|"Waybill No. & Live Status"| C_Track
+    A_Deliv -.->|"Cargo Release"| C_Recv
+
+    %% =========================================================
+    %% BPMN-STYLE COLOR PALETTE (MATCHING REFERENCE)
+    %% =========================================================
+    style PoolClient fill:#FFEDD5,stroke:#F59E0B,stroke-width:2px,color:#7C2D12
+    style PoolSystem fill:#FEF9C3,stroke:#EAB308,stroke-width:2px,color:#713F12
+    style LaneExec fill:#FEFCE8,stroke:#CA8A04,stroke-width:1.5px,color:#713F12
+    style LaneAdmin fill:#FEFCE8,stroke:#CA8A04,stroke-width:1.5px,color:#713F12
+
+    classDef startEv fill:#22C55E,stroke:#15803D,stroke-width:2px,color:#FFFFFF,font-weight:bold
+    classDef endEv fill:#EF4444,stroke:#B91C1C,stroke-width:3px,color:#FFFFFF,font-weight:bold
+    classDef task fill:#F5D0FE,stroke:#A21CAF,stroke-width:1.5px,color:#1E1B4B
+    classDef xorGw fill:#FB923C,stroke:#C2410C,stroke-width:2px,color:#FFFFFF,font-weight:bold
+    classDef parGw fill:#38BDF8,stroke:#0369A1,stroke-width:2px,color:#FFFFFF,font-weight:bold
+
+    class C_Start,E_Start,A_Start startEv
+    class C_End,E_End,A_Reject,A_End endEv
+    class C_Req,C_Track,C_Recv,E_Dash,E_Break,E_Export,A_Book,A_Deduct,A_Gate,A_ColPre,A_Load,A_ColDest,A_Deliv task
+    class GW_Cap,GW_Pay1,GW_Merge1,GW_Pay2,GW_Merge2 xorGw
+    class GW_Fork,GW_Join parGw

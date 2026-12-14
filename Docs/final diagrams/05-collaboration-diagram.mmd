@@ -1,0 +1,37 @@
+flowchart LR
+    %% =========================================================
+    %% ACTORS & CENTRAL SYSTEM RECTANGLE
+    %% =========================================================
+    Admin["Branch Admin (ADMIN - Read/Write)"]
+    System["Trans-Track System and Database"]
+    Client["Public Client (No Login)"]
+    Exec["Executive (EXECUTIVE - Read-Only)"]
+
+    %% =========================================================
+    %% 1-5: ADMIN OPERATIONS
+    %% =========================================================
+    Admin -->|"1: Sign in and schedule voyage"| System
+    Admin -->|"2: Book waybill and record payment"| System
+    Admin -->|"3: Check in truck at gate and load vessel"| System
+    Admin -->|"4: Advance cargo and voyage status"| System
+    System -->|"5: Deduct deck space, log audit trail and return manifest"| Admin
+
+    %% =========================================================
+    %% 6-7: PUBLIC CLIENT TRACKING
+    %% =========================================================
+    Client -->|"6: Open portal, view schedules and input waybill"| System
+    System -->|"7: Display shipment status and tracking history"| Client
+
+    %% =========================================================
+    %% 8-9: EXECUTIVE READ-ONLY ANALYTICS
+    %% =========================================================
+    Exec -->|"8: Sign in, filter voyages and open breakdown"| System
+    System -->|"9: Display live KPIs, revenue and capacity reports"| Exec
+
+    %% =========================================================
+    %% STYLING
+    %% =========================================================
+    classDef actor fill:#F8FAFC,stroke:#0B2545,stroke-width:2px,color:#0B2545,font-weight:bold
+    classDef hub fill:#0B2545,stroke:#FFD81B,stroke-width:3px,color:#FFFFFF,font-weight:bold
+    class Admin,Client,Exec actor
+    class System hub

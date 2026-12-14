@@ -1,0 +1,49 @@
+%%{init: {'flowchart': {'curve': 'linear'}}}%%
+flowchart LR
+    %% =========================================================
+    %% LEFT ACTOR: CLIENT / SHIPPER
+    %% =========================================================
+    Client["Client / Shipper"]
+
+    %% =========================================================
+    %% CENTER COLUMN: ADMIN (TOP) + SYSTEM CIRCLE (CENTER)
+    %% =========================================================
+    subgraph CenterCol[" "]
+        direction TB
+        Admin["Admin / Gate Clerk"]
+        System(("Trans-Track System"))
+
+        Admin -->|"Waybill Booking & Payment Details"| System
+        Admin -->|"Gate Check-In & Cargo Status Updates"| System
+        Admin -->|"Fleet, Port, Voyage & Client Records"| System
+        System -->|"Deck Capacity, Alerts & Audit Logs"| Admin
+    end
+
+    %% =========================================================
+    %% RIGHT ACTOR: EXECUTIVE MANAGEMENT
+    %% =========================================================
+    Exec["Executive Management"]
+
+    %% =========================================================
+    %% CLIENT <-> SYSTEM DATA FLOWS (LEFT TO CENTER)
+    %% =========================================================
+    Client -->|"Waybill Number Query"| System
+    Client -->|"Sailing Schedule Request"| System
+    System -->|"Shipment Status & Tracking History"| Client
+    System -->|"Live Vessel Schedules"| Client
+
+    %% =========================================================
+    %% EXECUTIVE <-> SYSTEM DATA FLOWS (CENTER TO RIGHT)
+    %% =========================================================
+    Exec -->|"Date, Vessel & Voyage Filter Queries"| System
+    System -->|"Revenue, Capacity & Collection Reports"| Exec
+    System -->|"Voyage Breakdown & Unpaid Alerts"| Exec
+
+    %% =========================================================
+    %% STYLING (INVISIBLE LAYOUT SUBGRAPH, CLASSIC DFD LEVEL 0)
+    %% =========================================================
+    style CenterCol fill:none,stroke:none
+    classDef entity fill:#F8FAFC,stroke:#0B2545,stroke-width:2px,color:#0B2545,font-weight:bold
+    classDef process fill:#0B2545,stroke:#FFD81B,stroke-width:3px,color:#FFFFFF,font-weight:bold
+    class Client,Admin,Exec entity
+    class System process

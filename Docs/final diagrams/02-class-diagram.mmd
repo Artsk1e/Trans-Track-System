@@ -1,0 +1,297 @@
+classDiagram
+    direction TB
+
+    %% =========================================================
+    %% DATABASE ENUMS
+    %% =========================================================
+    class user_role_enum {
+        <<enumeration>>
+        ADMIN
+        EXECUTIVE
+        GATE_CLERK
+    }
+
+    class client_type_enum {
+        <<enumeration>>
+        SHIPPER
+        CONSIGNEE
+        BOTH
+    }
+
+    class vessel_type_enum {
+        <<enumeration>>
+        PASSENGER_CARGO
+        CARGO_ONLY
+        RORO
+    }
+
+    class vessel_status_enum {
+        <<enumeration>>
+        ACTIVE
+        MAINTENANCE
+        INACTIVE
+    }
+
+    class voyage_status_enum {
+        <<enumeration>>
+        SCHEDULED
+        BOARDING
+        DEPARTED
+        ARRIVED
+        CANCELLED
+    }
+
+    class cargo_type_enum {
+        <<enumeration>>
+        ROLLING_CARGO
+        LOOSE_CARGO
+        CONTAINER
+    }
+
+    class payment_mode_enum {
+        <<enumeration>>
+        PREPAID
+        COLLECT
+        ACCOUNT
+    }
+
+    %% =========================================================
+    %% ABSTRACT BASE HIERARCHY (server/models/baseEntity.js)
+    %% =========================================================
+    class BaseEntity {
+        <<abstract>>
+        +constructor(row)
+    }
+
+    class BaseAuditEntity {
+        <<abstract>>
+    }
+
+    BaseEntity <|-- BaseAuditEntity
+    BaseEntity <|-- Port
+    BaseEntity <|-- Vessel
+    BaseAuditEntity <|-- Voyage
+    BaseAuditEntity <|-- Client
+    BaseAuditEntity <|-- Waybill
+
+    %% =========================================================
+    %% DOMAIN MODELS (server/models/)
+    %% =========================================================
+    class User {
+        +int4 user_id
+        +string username
+        +string password_hash
+        +string first_name
+        +string last_name
+        +user_role_enum role
+        +all()$ Promise~User[]~
+        +findByUsername(username)$ Promise~User~
+        +findById(userId)$ Promise~User~
+        +create(data)$ Promise~User~
+    }
+
+    class Port {
+        +int4 port_id
+        +string port_code
+        +string port_name
+        +string city
+        +string province
+        +all()$ Promise~Port[]~
+        +find(portId)$ Promise~Port~
+        +create(data)$ Promise~Port~
+        +updateDetails(fields) Promise~Port~
+    }
+
+    class Vessel {
+        +int4 vessel_id
+        +int4 capacity
+        +vessel_type_enum vessel_type
+        +string vessel_name
+        +numeric total_deck_sqft
+        +int4 total_cabin_rooms
+        +numeric max_cargo_weight_tons
+        +int4 max_teu_capacity
+        +vessel_status_enum status
+        +boolean is_active
+        +all()$ Promise~Vessel[]~
+        +find(vesselId)$ Promise~Vessel~
+        +create(data)$ Promise~Vessel~
+        +updateOperationalStatus(newStatus) Promise~Vessel~
+        +setActive(isActive) Promise~Vessel~
+    }
+
+    class Voyage {
+        +int4 voyage_id
+        +int4 vessel_id
+        +int4 origin_port_id
+        +int4 destination_port_id
+        +string voyage_number
+        +Date departure
+        +Date estimated_arrival
+        +numeric remaining_sqft
+        +int4 remaining_rooms
+        +voyage_status_enum voyage_status
+        +all()$ Promise~Voyage[]~
+        +find(voyageId, client, forUpdate)$ Promise~Voyage~
+        +hasOngoingVoyage(vesselId, client)$ Promise~object~
+        +create(data, client)$ Promise~Voyage~
+        +deductCapacity(client, cargoSqft, bookedRooms) Promise~object~
+        +restoreCapacity(client, cargoSqft, bookedRooms) Promise~object~
+        +updateStatus(status, client) Promise~Voyage~
+    }
+
+    class Client {
+        +int4 client_id
+        +client_type_enum client_type
+        +string company_name
+        +string contact_person
+        +string phone_number
+        +string email
+        +all()$ Promise~Client[]~
+        +find(clientId)$ Promise~Client~
+        +create(data)$ Promise~Client~
+        +updateDetails(fields) Promise~Client~
+    }
+
+    class Waybill {
+        +string waybill_id
+        +string public_tracking_code
+        +int4 voyage_id
+        +int4 shipper_id
+        +int4 consignee_id
+        +int4 current_status_id
+        +int4 payment_status_id
+        +string cargo_description
+        +int4 quantity
+        +numeric total_weight_kg
+        +cargo_type_enum cargo_type
+        +numeric cargo_sqft
+        +int4 booked_rooms
+        +numeric freight_charge
+        +string vehicle_plate
+        +payment_mode_enum payment_mode
+        +string official_receipt_no
+        +Date created_at
+        +findWithStatus(waybillId, client, forUpdate)$ Promise~Waybill~
+        +deriveSeededNumber(seq, yy)$ string
+        +generateWaybillId(client)$ Promise~string~
+        +create(client, data)$ Promise~Waybill~
+        +delete(waybillId, client)$ Promise~number~
+        +computeFreight() number
+        +transitionStatus(newStatusId, userId, location, remarks, client) Promise~WaybillStatusLog~
+    }
+
+    class TruckArrival {
+        +int4 arrival_id
+        +string waybill_id
+        +int4 gate_clerk_id
+        +Date eta_timestamp
+        +Date gate_checkin_time
+        +create(client, data)$ Promise~TruckArrival~
+    }
+
+    class WaybillStatusLog {
+        +int4 log_id
+        +string waybill_id
+        +int4 updated_by_user
+        +int4 previous_status_id
+        +int4 new_status_id
+        +string location_name
+        +string remarks
+        +Date logged_at
+        +create(client, data)$ Promise~WaybillStatusLog~
+    }
+
+    %% =========================================================
+    %% SERVICES & TRANSACTION ENGINE (server/services/)
+    %% =========================================================
+    class AutoDeductionEngine {
+        <<service>>
+        -Pool pool
+        +bookWaybill(waybillData) Promise~object~
+        +cancelWaybill(waybillId, userId) Promise~object~
+    }
+
+    class GateClerkService {
+        <<service>>
+        +getWaybills(status) Promise~object[]~
+        +checkInTruck(waybillId, gateClerkId) Promise~TruckArrival~
+        +updateWaybillStatus(waybillId, statusCode, userId) Promise~object~
+        +updatePaymentStatus(waybillId, paymentStatusCode, userId, officialReceiptNo) Promise~object~
+    }
+
+    class OperationsService {
+        <<service>>
+        +getVoyageWaybills(voyageId) Promise~object[]~
+        +loadWaybills(voyageId, waybillIds, userId) Promise~object~
+    }
+
+    class MasterService {
+        <<service>>
+        +listClients() Promise~Client[]~
+        +createClient(data) Promise~Client~
+        +updateClient(id, fields) Promise~Client~
+        +listVessels() Promise~Vessel[]~
+        +createVessel(data) Promise~Vessel~
+        +updateVessel(id, fields) Promise~Vessel~
+        +listPorts() Promise~Port[]~
+        +createPort(data) Promise~Port~
+        +updatePort(id, fields) Promise~Port~
+        +listVoyages() Promise~Voyage[]~
+        +createVoyage(data) Promise~Voyage~
+        +updateVoyage(id, fields) Promise~Voyage~
+    }
+
+    class ExecutiveService {
+        <<service>>
+        +getOperationalMetrics(range) Promise~object[]~
+        +getVoyageCapacity(voyageId) Promise~object~
+    }
+
+    class AdminService {
+        <<service>>
+        +getUsers() Promise~User[]~
+        +getAuditLogs(tableName, limit) Promise~object[]~
+    }
+
+    class PublicService {
+        <<service>>
+        +getWaybillByNumber(trackingQuery) Promise~object~
+        +getPublicVoyages() Promise~object[]~
+    }
+
+    %% =========================================================
+    %% DOMAIN & SERVICE RELATIONSHIPS
+    %% =========================================================
+    Vessel "1" -- "0..*" Voyage : operates
+    Port "1" -- "0..*" Voyage : origin
+    Port "1" -- "0..*" Voyage : destination
+    Voyage "1" -- "0..*" Waybill : carries
+    Client "1" -- "0..*" Waybill : shipper
+    Client "1" -- "0..*" Waybill : consignee
+    Waybill "1" -- "0..1" TruckArrival : gateCheckIn
+    Waybill "1" *-- "1..*" WaybillStatusLog : statusHistory
+    User "1" -- "0..*" TruckArrival : processes
+    User "1" -- "0..*" WaybillStatusLog : logs
+
+    AutoDeductionEngine ..> Voyage : locks and deducts capacity
+    AutoDeductionEngine ..> Waybill : creates or deletes
+    AutoDeductionEngine ..> WaybillStatusLog : logs BOOKED
+    GateClerkService ..> Waybill : transitions and updates payment
+    GateClerkService ..> TruckArrival : creates 1-to-1 check-in
+    OperationsService ..> WaybillStatusLog : logs batch LOADED
+    MasterService ..> Vessel : manages
+    MasterService ..> Port : manages
+    MasterService ..> Voyage : schedules and cascades DEPARTED
+    MasterService ..> Client : manages
+    AdminService ..> User : lists
+    ExecutiveService ..> Voyage : reads v_executive_summary
+    PublicService ..> Waybill : read-only lookup
+
+    User ..> user_role_enum
+    Client ..> client_type_enum
+    Vessel ..> vessel_type_enum
+    Vessel ..> vessel_status_enum
+    Voyage ..> voyage_status_enum
+    Waybill ..> cargo_type_enum
+    Waybill ..> payment_mode_enum

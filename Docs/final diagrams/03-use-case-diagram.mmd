@@ -1,0 +1,107 @@
+flowchart LR
+    %% =========================================================
+    %% LEFT ACTOR (PRIMARY OPERATIONS)
+    %% =========================================================
+    AdminActor["👤<br/>Branch Admin / OIC<br/>(ADMIN)"]
+
+    %% =========================================================
+    %% SYSTEM BOUNDARY
+    %% =========================================================
+    subgraph System["Trans-Track Maritime Operations System"]
+        direction TB
+
+        subgraph AuthMod["Authentication & Accounts"]
+            UC_Login(["Sign In"])
+            UC_RegUser(["Create Staff Account"])
+            UC_Users(["View Staff Directory"])
+            UC_Audit(["Review Audit Logs"])
+        end
+
+        subgraph WaybillMod["Waybills, Gate & Cashiering"]
+            UC_ListWB(["View & Filter Waybill Queue"])
+            UC_BookWB(["Book Waybill"])
+            UC_CancelWB(["Cancel Unpaid Waybill"])
+            UC_GateIn(["Check In Truck at Gate"])
+            UC_Payment(["Record Payment Settlement"])
+            UC_Status(["Update Cargo Status"])
+            UC_Deduct(["Auto-Deduct Deck Capacity"])
+        end
+
+        subgraph OpsMod["Deck Allocation & Fleet Management"]
+            UC_ViewManifest(["View Voyage Cargo Manifest"])
+            UC_BatchLoad(["Load Cargo onto Vessel"])
+            UC_Vessels(["Manage Fleet Vessels"])
+            UC_Ports(["Manage Port Terminals"])
+            UC_Clients(["Manage Shippers & Consignees"])
+            UC_Voyages(["Schedule & Update Voyages"])
+        end
+
+        subgraph ExecMod["Executive Analytics"]
+            UC_Summary(["View Shipping Analytics"])
+            UC_CapModal(["Inspect Voyage Breakdown"])
+        end
+
+        subgraph PubMod["Public Self-Service Portal"]
+            UC_Schedule(["View Vessel Schedules"])
+            UC_Track(["Track Shipment Status"])
+        end
+
+        UC_LogAudit(["Record System Audit Trail"])
+    end
+
+    %% =========================================================
+    %% RIGHT ACTORS (READ-ONLY, PUBLIC & SYSTEM)
+    %% =========================================================
+    ExecActor["👤<br/>Executive<br/>(Read-Only)"]
+    PublicActor["👤<br/>Public Client<br/>(No Login)"]
+    AuditActor["⚙️<br/>Database Audit Engine"]
+
+    %% =========================================================
+    %% LEFT CONNECTIONS (BRANCH ADMIN)
+    %% =========================================================
+    AdminActor --- UC_Login
+    AdminActor --- UC_RegUser
+    AdminActor --- UC_Users
+    AdminActor --- UC_Audit
+    AdminActor --- UC_ListWB
+    AdminActor --- UC_BookWB
+    AdminActor --- UC_CancelWB
+    AdminActor --- UC_GateIn
+    AdminActor --- UC_Payment
+    AdminActor --- UC_Status
+    AdminActor --- UC_ViewManifest
+    AdminActor --- UC_BatchLoad
+    AdminActor --- UC_Vessels
+    AdminActor --- UC_Ports
+    AdminActor --- UC_Clients
+    AdminActor --- UC_Voyages
+    AdminActor --- UC_Summary
+
+    %% =========================================================
+    %% RIGHT CONNECTIONS (EXECUTIVE, PUBLIC & AUDIT)
+    %% =========================================================
+    UC_Login --- ExecActor
+    UC_Summary --- ExecActor
+    UC_CapModal --- ExecActor
+
+    UC_Schedule --- PublicActor
+    UC_Track --- PublicActor
+
+    UC_LogAudit --- AuditActor
+
+    %% =========================================================
+    %% INCLUDE & EXTEND RELATIONSHIPS
+    %% =========================================================
+    UC_BookWB -.->|"«include»"| UC_Deduct
+    UC_BookWB -.->|"«include»"| UC_LogAudit
+    UC_GateIn -.->|"«include»"| UC_LogAudit
+    UC_Payment -.->|"«include»"| UC_LogAudit
+    UC_BatchLoad -.->|"«include»"| UC_LogAudit
+    UC_Voyages -.->|"«include»"| UC_LogAudit
+    UC_CapModal -.->|"«extend»"| UC_Summary
+
+    %% Styling
+    classDef actor fill:none,stroke:none,color:#0B2545,font-weight:bold
+    classDef usecase fill:#F8FAFC,stroke:#1E6091,color:#0F172A
+    class AdminActor,ExecActor,PublicActor,AuditActor actor
+    class UC_Login,UC_RegUser,UC_Users,UC_Audit,UC_ListWB,UC_BookWB,UC_CancelWB,UC_GateIn,UC_Payment,UC_Status,UC_Deduct,UC_ViewManifest,UC_BatchLoad,UC_Vessels,UC_Ports,UC_Clients,UC_Voyages,UC_Summary,UC_CapModal,UC_Schedule,UC_Track,UC_LogAudit usecase

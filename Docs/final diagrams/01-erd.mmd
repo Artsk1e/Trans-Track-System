@@ -1,0 +1,142 @@
+erDiagram
+    users {
+        int4 user_id PK
+        varchar username UK
+        varchar password_hash
+        varchar first_name
+        varchar last_name
+        user_role_enum role
+    }
+
+    audit_logs {
+        int4 audit_id PK
+        varchar table_name
+        varchar operation
+        varchar record_id
+        jsonb old_data
+        jsonb new_data
+        int4 changed_by FK
+        timestamp changed_at
+    }
+
+    clients {
+        int4 client_id PK
+        client_type_enum client_type
+        varchar company_name UK
+        varchar contact_person
+        varchar phone_number
+        varchar email
+    }
+
+    ports {
+        int4 port_id PK
+        varchar port_code UK
+        varchar port_name
+        varchar city
+        varchar province
+    }
+
+    vessels {
+        int4 vessel_id PK
+        int4 capacity "legacy"
+        vessel_type_enum vessel_type
+        varchar vessel_name UK
+        numeric total_deck_sqft
+        int4 total_cabin_rooms "legacy"
+        numeric max_cargo_weight_tons
+        int4 max_teu_capacity
+        vessel_status_enum status
+        boolean is_active
+    }
+
+    voyages {
+        int4 voyage_id PK
+        int4 vessel_id FK
+        int4 origin_port_id FK
+        int4 destination_port_id FK
+        varchar voyage_number UK
+        timestamp departure
+        timestamp estimated_arrival
+        numeric remaining_sqft
+        int4 remaining_rooms
+        voyage_status_enum voyage_status
+    }
+
+    payment_statuses {
+        int4 payment_id PK
+        varchar payment_code UK
+        varchar payment_name
+    }
+
+    waybill_statuses {
+        int4 status_id PK
+        varchar status_code UK
+        varchar status_name
+        text description
+        int4 sequence_order
+    }
+
+    waybills {
+        varchar waybill_id PK
+        varchar public_tracking_code UK
+        int4 voyage_id FK
+        int4 shipper_id FK
+        int4 consignee_id FK
+        int4 current_status_id FK
+        int4 payment_status_id FK
+        text cargo_description
+        int4 quantity
+        numeric total_weight_kg
+        cargo_type_enum cargo_type
+        numeric cargo_sqft
+        int4 booked_rooms
+        numeric freight_charge
+        varchar vehicle_plate
+        payment_mode_enum payment_mode
+        varchar official_receipt_no
+        timestamp created_at
+    }
+
+    truck_arrivals {
+        int4 arrival_id PK
+        varchar waybill_id FK,UK
+        int4 gate_clerk_id FK
+        timestamp eta_timestamp
+        timestamp gate_checkin_time
+    }
+
+    waybill_status_log {
+        int4 log_id PK
+        varchar waybill_id FK
+        int4 updated_by_user FK
+        int4 previous_status_id FK
+        int4 new_status_id FK
+        varchar location_name
+        text remarks
+        timestamp logged_at
+    }
+
+    %% Fleet & Voyage Relationships
+    vessels ||--o{ voyages : "operates"
+    ports ||--o{ voyages : "origin_port"
+    ports ||--o{ voyages : "destination_port"
+
+    %% Waybill Core Relationships
+    voyages ||--o{ waybills : "carries_and_deducts_capacity"
+    clients ||--o{ waybills : "ships_as_shipper"
+    clients ||--o{ waybills : "receives_as_consignee"
+    waybill_statuses ||--o{ waybills : "current_lifecycle_status"
+    payment_statuses ||--o{ waybills : "current_payment_status"
+
+    %% Gate Check-In (Single-Entry 1:0..1)
+    waybills ||--o| truck_arrivals : "single_entry_gate_checkin"
+    users ||--o{ truck_arrivals : "checked_in_by"
+
+    %% Immutable Waybill Status Audit Trail
+    waybills ||--o{ waybill_status_log : "logs_transitions"
+    users ||--o{ waybill_status_log : "updated_by"
+    waybill_statuses ||--o{ waybill_status_log : "previous_status"
+    waybill_statuses ||--o{ waybill_status_log : "new_status"
+
+    %% System-Wide Trigger Audit Trail
+    users |o--o{ audit_logs : "changed_by_actor"

@@ -1,0 +1,80 @@
+sequenceDiagram
+    actor Admin as Admin (Read/Write)
+    actor Exec as Executive (Read-Only)
+    actor Client as Public Client
+    participant API as Express API & Auth
+    participant Svc as Domain Services
+    participant DB as PostgreSQL & Triggers
+
+    %% =========================================================
+    %% 1. ADMIN: WAYBILL BOOKING & ATOMIC CAPACITY DEDUCTION
+    %% =========================================================
+    Note over Admin,DB: 1. Admin - Waybill Booking & Auto-Deduction (Write)
+    Admin->>API: 1.1 Submit waybill booking (ADMIN JWT)
+    API->>API: 1.2 Verify JWT & authorizeRoles(ADMIN)
+    API->>Svc: 1.3 bookWaybill(payload)
+    Svc->>DB: 1.4 BEGIN + set app.user_id + lock voyage
+    Svc->>DB: 1.5 Generate YYXXXXX ID & INSERT waybill
+    DB-->>DB: 1.6 Audit trigger logs diff (no password_hash)
+    Svc->>DB: 1.7 Deduct remaining_sqft atomically
+    alt Insufficient capacity
+        Svc->>DB: 1.8a ROLLBACK
+        API-->>Admin: 1.9a 409 Insufficient deck capacity
+    else Capacity available
+        Svc->>DB: 1.8b INSERT status log (BOOKED) & COMMIT
+        API-->>Admin: 1.9b 201 Created (waybill_id, tracking_code)
+    end
+
+    %% =========================================================
+    %% 2. ADMIN: SINGLE-ENTRY TRUCK GATE CHECK-IN
+    %% =========================================================
+    Note over Admin,DB: 2. Admin - Single-Entry Gate Check-In (Write)
+    Admin->>API: 2.1 Check in truck (waybill_id)
+    API->>Svc: 2.2 checkInTruck(waybill_id, user_id)
+    Svc->>DB: 2.3 Lock waybill FOR UPDATE (must be BOOKED)
+    Svc->>DB: 2.4 INSERT truck_arrivals (UNIQUE waybill_id)
+    alt Already checked in
+        Svc->>DB: 2.5a ROLLBACK
+        API-->>Admin: 2.6a 409 Duplicate gate check-in
+    else First entry
+        Svc->>DB: 2.5b Status -> GATE_CHECKED_IN + log + COMMIT
+        API-->>Admin: 2.6b 201 Truck checked in
+    end
+
+    %% =========================================================
+    %% 3. ADMIN: PAYMENT SETTLEMENT & STATUS UPDATE
+    %% =========================================================
+    Note over Admin,DB: 3. Admin - Payment & Cargo Lifecycle Update (Write)
+    Admin->>API: 3.1 Mark payment PAID (OR No.)
+    API->>Svc: 3.2 updatePaymentStatus(id, PAID)
+    Svc->>DB: 3.3 Validate transition, UPDATE payment & audit
+    API-->>Admin: 3.4 200 Payment updated
+
+    Admin->>API: 3.5 Advance status (LOADED / DELIVERED)
+    API->>Svc: 3.6 updateWaybillStatus(id, status)
+    Svc->>DB: 3.7 Check payment & voyage gates, UPDATE + log
+    API-->>Admin: 3.8 200 Status updated
+
+    %% =========================================================
+    %% 4. EXECUTIVE: READ-ONLY ANALYTICS & RBAC ENFORCEMENT
+    %% =========================================================
+    Note over Exec,DB: 4. Executive - Read-Only Shipping Analytics (Separate Role)
+    Exec->>API: 4.1 Request dashboard summary & breakdown (EXEC JWT)
+    API->>API: 4.2 Verify JWT & authorizeRoles(EXECUTIVE, ADMIN)
+    API->>Svc: 4.3 getOperationalMetrics() / getVoyageCapacity()
+    Svc->>DB: 4.4 SELECT v_executive_summary + cargo/payment mix
+    DB-->>Svc: 4.5 Live KPIs, collections & capacity metrics
+    API-->>Exec: 4.6 200 OK (Read-only dashboard & modal)
+
+    Exec->>API: 4.7 Any write attempt (e.g. POST /waybills)
+    API-->>Exec: 4.8 403 Forbidden (EXECUTIVE is strictly read-only)
+
+    %% =========================================================
+    %% 5. PUBLIC CLIENT: UNAUTHENTICATED TRACKING
+    %% =========================================================
+    Note over Client,DB: 5. Public Client - Tracking Lookup (No Auth, 30/15m Limit)
+    Client->>API: 5.1 Lookup waybill number
+    API->>Svc: 5.2 getWaybillByNumber(query)
+    Svc->>DB: 5.3 SELECT waybill + history (shipper masked)
+    DB-->>Svc: 5.4 Shipment summary & timeline
+    API-->>Client: 5.5 200 OK (7-step progress & history)
