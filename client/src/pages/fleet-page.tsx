@@ -73,23 +73,14 @@ type ClientForm = {
   email: string
 }
 
-type VoyageForm =
-  | {
-      mode: 'create'
-      vessel_id: string
-      origin_port_id: string
-      destination_port_id: string
-      voyage_number: string
-      departure: string
-      estimated_arrival: string
-    }
-  | {
-      mode: 'reschedule'
-      voyage_id: number
-      voyage_number: string
-      departure: string
-      estimated_arrival: string
-    }
+type VoyageForm = {
+  vessel_id: string
+  origin_port_id: string
+  destination_port_id: string
+  voyage_number: string
+  departure: string
+  estimated_arrival: string
+}
 
 const numberValue = (value: number | string | null | undefined) => {
   const number = Number(value)
@@ -270,30 +261,12 @@ export function FleetPage() {
     const arrival = new Date(departure.getTime() + 43200000) // Default: +12 hours
 
     setVoyageForm({
-      mode: 'create',
       voyage_number: `VOY-${now.getFullYear()}-${Math.floor(100 + Math.random() * 900)}`,
       vessel_id: String(defaultVessel),
       origin_port_id: String(defaultOrigin || ''),
       destination_port_id: String(defaultDest || ''),
       departure: departure.toISOString().slice(0, 16),
       estimated_arrival: arrival.toISOString().slice(0, 16),
-    })
-    setVesselForm(null)
-    setPortForm(null)
-  }
-
-  const startRescheduleVoyage = (voyage: Voyage) => {
-    if (voyage.voyage_status !== 'CANCELLED') return
-    const nextDep = new Date(Date.now() + 86400000)
-    const nextArr = new Date(nextDep.getTime() + 12 * 3600000)
-    setNotice('')
-    setFormError('')
-    setVoyageForm({
-      mode: 'reschedule',
-      voyage_id: voyage.voyage_id,
-      voyage_number: voyage.voyage_number,
-      departure: nextDep.toISOString().slice(0, 16),
-      estimated_arrival: nextArr.toISOString().slice(0, 16),
     })
     setVesselForm(null)
     setPortForm(null)
@@ -400,33 +373,23 @@ export function FleetPage() {
     setSaving(true)
     setFormError('')
     try {
-      if (voyageForm.mode === 'create') {
-        // Optimistically check in UI too:
-        const ongoing = voyages.find(v => 
-          String(v.vessel_id) === voyageForm.vessel_id && 
-          ['SCHEDULED', 'BOARDING', 'DEPARTED'].includes(v.voyage_status)
-        )
-        if (ongoing) {
-          throw new Error(`Vessel already has an ongoing voyage (${ongoing.voyage_number} - ${ongoing.voyage_status}).`)
-        }
-
-        await api.post('/master/voyages', {
-          vessel_id: Number(voyageForm.vessel_id),
-          origin_port_id: Number(voyageForm.origin_port_id),
-          destination_port_id: Number(voyageForm.destination_port_id),
-          voyage_number: voyageForm.voyage_number.trim(),
-          departure: new Date(voyageForm.departure).toISOString(),
-          estimated_arrival: new Date(voyageForm.estimated_arrival).toISOString(),
-        }, { headers: token ? { Authorization: `Bearer ${token}` } : undefined })
-        setNotice('New voyage scheduled successfully at full vessel capacity.')
-      } else {
-        await api.patch(`/master/voyages/${voyageForm.voyage_id}`, {
-          voyage_status: 'SCHEDULED',
-          departure: new Date(voyageForm.departure).toISOString(),
-          estimated_arrival: new Date(voyageForm.estimated_arrival).toISOString(),
-        }, { headers: token ? { Authorization: `Bearer ${token}` } : undefined })
-        setNotice('Cancelled voyage rescheduled to Scheduled.')
+      const ongoing = voyages.find(v =>
+        String(v.vessel_id) === voyageForm.vessel_id &&
+        ['SCHEDULED', 'BOARDING', 'DEPARTED'].includes(v.voyage_status)
+      )
+      if (ongoing) {
+        throw new Error(`Vessel already has an ongoing voyage (${ongoing.voyage_number} - ${ongoing.voyage_status}).`)
       }
+
+      await api.post('/master/voyages', {
+        vessel_id: Number(voyageForm.vessel_id),
+        origin_port_id: Number(voyageForm.origin_port_id),
+        destination_port_id: Number(voyageForm.destination_port_id),
+        voyage_number: voyageForm.voyage_number.trim(),
+        departure: new Date(voyageForm.departure).toISOString(),
+        estimated_arrival: new Date(voyageForm.estimated_arrival).toISOString(),
+      }, { headers: token ? { Authorization: `Bearer ${token}` } : undefined })
+      setNotice('New voyage scheduled successfully at full vessel capacity.')
       setVoyageForm(null)
       setVoyagesLoading(true)
       await loadVoyages()
@@ -540,15 +503,14 @@ export function FleetPage() {
       {voyageForm && tab === 'voyages' && (
         <form onSubmit={saveVoyage} className="card-base mb-5 p-5 sm:p-6">
           <div className="mb-5 flex items-center justify-between gap-3">
-            <h3 className="text-h2">{voyageForm.mode === 'create' ? 'Schedule new voyage' : `Reschedule voyage ${voyageForm.voyage_number}`}</h3>
+            <h3 className="text-h2">Schedule new voyage</h3>
             <Button type="button" variant="ghost" size="sm" onClick={closeForm}>Cancel</Button>
           </div>
-          {voyageForm.mode === 'create' ? (
-            availableVessels.length === 0 ? (
-              <div className="rounded-lg border border-warning/40 bg-warning/10 p-4 text-sm text-heading" role="status">
-                All active vessels currently have an ongoing voyage (Scheduled, Boarding, or Departed). Mark a voyage <strong>Arrived</strong> or <strong>Cancelled</strong> in Deck Allocation, or register a new vessel first.
-              </div>
-            ) : (
+          {availableVessels.length === 0 ? (
+            <div className="rounded-lg border border-warning/40 bg-warning/10 p-4 text-sm text-heading" role="status">
+              All active vessels currently have an ongoing voyage (Scheduled, Boarding, or Departed). Mark a voyage <strong>Arrived</strong> or <strong>Cancelled</strong> in Deck Allocation, or register a new vessel first.
+            </div>
+          ) : (
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <Select
                 label="Available Vessel"
@@ -575,32 +537,14 @@ export function FleetPage() {
               <TextInput label="Scheduled Departure" type="datetime-local" value={voyageForm.departure} onChange={(e) => setVoyageForm({ ...voyageForm, departure: e.target.value })} required />
               <TextInput label="Estimated Arrival" type="datetime-local" value={voyageForm.estimated_arrival} onChange={(e) => setVoyageForm({ ...voyageForm, estimated_arrival: e.target.value })} required />
             </div>
-            )
-          ) : (
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <TextInput
-                label="New Scheduled Departure"
-                type="datetime-local"
-                value={voyageForm.departure}
-                onChange={(e) => setVoyageForm({ ...voyageForm, departure: e.target.value })}
-                required
-              />
-              <TextInput
-                label="New Estimated Arrival"
-                type="datetime-local"
-                value={voyageForm.estimated_arrival}
-                onChange={(e) => setVoyageForm({ ...voyageForm, estimated_arrival: e.target.value })}
-                required
-              />
-            </div>
           )}
           <div className="mt-5 flex justify-end">
             <Button
               type="submit"
               loading={saving}
-              disabled={voyageForm.mode === 'create' && availableVessels.length === 0}
+              disabled={availableVessels.length === 0}
             >
-              {voyageForm.mode === 'create' ? 'Schedule voyage' : 'Reschedule voyage'}
+              Schedule voyage
             </Button>
           </div>
         </form>
@@ -757,7 +701,7 @@ export function FleetPage() {
           ) : (
             <div className="overflow-x-auto" role="region" aria-label="Voyage schedule table" tabIndex={0}>
               <table className="responsive-table w-full text-left text-sm md:min-w-[680px]">
-                <thead><tr className="border-b border-gold-line text-slate"><th scope="col" className="px-3 py-3">Voyage</th><th scope="col" className="px-3 py-3">Vessel</th><th scope="col" className="px-3 py-3">Route</th><th scope="col" className="px-3 py-3">Departure</th><th scope="col" className="px-3 py-3">Status</th><th scope="col" className="px-3 py-3 text-right">Action</th></tr></thead>
+                <thead><tr className="border-b border-gold-line text-slate"><th scope="col" className="px-3 py-3">Voyage</th><th scope="col" className="px-3 py-3">Vessel</th><th scope="col" className="px-3 py-3">Route</th><th scope="col" className="px-3 py-3">Departure</th><th scope="col" className="px-3 py-3">Status</th></tr></thead>
                 <tbody>{voyages.map((v) => (
                   <tr key={v.voyage_id} className="border-b border-gray-100 last:border-0">
                     <td data-label="Voyage" className="px-3 py-4 font-mono font-semibold text-heading">{v.voyage_number}</td>
@@ -765,15 +709,6 @@ export function FleetPage() {
                     <td data-label="Route" className="px-3 py-4 text-xs text-slate">{v.origin_port_code} → {v.destination_port_code}</td>
                     <td data-label="Departure" className="px-3 py-4 text-xs">{formatDateTime(v.departure)}</td>
                     <td data-label="Status" className="px-3 py-4"><StatusBadge variant={voyageStatusVariant(v.voyage_status)}>{v.voyage_status}</StatusBadge></td>
-                    <td data-label="Action" className="px-3 py-4 text-right">
-                      {v.voyage_status === 'CANCELLED' ? (
-                        <Button variant="ghost" size="sm" aria-label={`Reschedule voyage ${v.voyage_number}`} onClick={() => startRescheduleVoyage(v)}>
-                          Reschedule
-                        </Button>
-                      ) : (
-                        <span className="text-xs text-slate">—</span>
-                      )}
-                    </td>
                   </tr>
                 ))}</tbody>
               </table>
