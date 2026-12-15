@@ -1,5 +1,6 @@
 import { AppPage } from '@/layouts/app-page'
 import { SearchPanel } from '@/components/molecules/search-panel'
+import { QrScannerModal } from '@/components/molecules/qr-scanner-modal'
 import { VesselScheduleTable } from '@/components/organisms/vessel-schedule-table'
 import { DataTable, type DataTableColumn } from '@/components/organisms/data-table'
 import {
@@ -14,7 +15,14 @@ import { TextInput } from '@/components/ui/text-input'
 import { Select, type SelectOption } from '@/components/ui/select'
 import { Button } from '@/components/ui/button'
 import { StatusBadge } from '@/components/ui/status-badge'
+import { FileDown, Printer, QrCode } from 'lucide-react'
 import { fetchVoyages, toSchedules, type VesselSchedule } from '@/lib/voyages'
+import {
+  exportWaybillPdf,
+  generateWaybillQrDataUrl,
+  printWaybillDocument,
+  type PrintableWaybill,
+} from '@/lib/waybill-document'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '@/contexts/auth-context'
@@ -195,6 +203,11 @@ export function WaybillsPage() {
   const [currentPage, setCurrentPage] = useState(1)
   const [showNewWaybillDialog, setShowNewWaybillDialog] = useState(false)
   const [selected, setSelected] = useState<GateWaybill | null>(null)
+  const [selectedQrDataUrl, setSelectedQrDataUrl] = useState('')
+  const [scannerOpen, setScannerOpen] = useState(false)
+  const [printingDoc, setPrintingDoc] = useState(false)
+  const [exportingPdf, setExportingPdf] = useState(false)
+  const [docError, setDocError] = useState('')
   const [checkingIn, setCheckingIn] = useState(false)
   const [checkInError, setCheckInError] = useState('')
   const [statusUpdating, setStatusUpdating] = useState(false)
@@ -726,6 +739,82 @@ export function WaybillsPage() {
     }
   }
 
+  useEffect(() => {
+    let active = true
+    setDocError('')
+    if (!selected?.waybill_id) {
+      setSelectedQrDataUrl('')
+      return
+    }
+    void generateWaybillQrDataUrl(selected.waybill_id)
+      .then((url) => { if (active) setSelectedQrDataUrl(url) })
+      .catch(() => { if (active) setSelectedQrDataUrl('') })
+    return () => { active = false }
+  }, [selected?.waybill_id])
+
+  const buildPrintableWaybill = (row: GateWaybill): PrintableWaybill => {
+    const matchedVoyage = bookingVoyages.find((v) => v.voyage_number === row.voyage_number)
+    return {
+      waybillNumber: row.waybill_id,
+      voyageNumber: row.voyage_number,
+      vesselName: matchedVoyage?.vessel_name ?? null,
+      originPort: matchedVoyage?.origin_port ?? null,
+      destinationPort: matchedVoyage?.destination_port ?? null,
+      departure: row.departure,
+      shipperName: resolveShipperName(row),
+      consigneeName: resolveConsigneeName(row),
+      cargoType: row.cargo_type,
+      cargoSqft: row.cargo_sqft,
+      vehiclePlate: row.vehicle_plate,
+      paymentMode: row.payment_mode,
+      freightCharge: row.freight_charge,
+    }
+  }
+
+  const handlePrintSelected = async () => {
+    if (!selected) return
+    setPrintingDoc(true)
+    setDocError('')
+    try {
+      await printWaybillDocument(buildPrintableWaybill(selected))
+    } catch (err) {
+      setDocError(err instanceof Error ? err.message : 'Could not open print preview.')
+    } finally {
+      setPrintingDoc(false)
+    }
+  }
+
+  const handleExportSelectedPdf = async () => {
+    if (!selected) return
+    setExportingPdf(true)
+    setDocError('')
+    try {
+      await exportWaybillPdf(buildPrintableWaybill(selected))
+    } catch (err) {
+      setDocError(err instanceof Error ? err.message : 'Could not export waybill PDF.')
+    } finally {
+      setExportingPdf(false)
+    }
+  }
+
+  const handleQrScanned = (scannedCode: string) => {
+    const normalized = scannedCode.trim()
+    setWaybillValue(normalized)
+    setAppliedQuery(normalized)
+    setStatusValue('all')
+    setCurrentPage(1)
+    const exactMatch = waybills.find(
+      (item) => item.waybill_id.toUpperCase() === normalized.toUpperCase()
+    )
+    if (exactMatch) {
+      setCheckInError('')
+      setStatusError('')
+      setPaymentError('')
+      setDocError('')
+      setSelected(exactMatch)
+    }
+  }
+
   return (
     <AppPage>
       {notice && (
@@ -776,9 +865,21 @@ export function WaybillsPage() {
         </div>
       ) : (
         <div className="mt-6" role="region" aria-label="Waybill search results">
-          <p className="mb-2 text-sm text-textMuted">
-            {filtered.length} {filtered.length === 1 ? 'waybill' : 'waybills'} found
-          </p>
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm text-textMuted">
+              {filtered.length} {filtered.length === 1 ? 'waybill' : 'waybills'} found
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setScannerOpen(true)}
+              className="inline-flex items-center gap-1.5"
+            >
+              <QrCode className="h-4 w-4" aria-hidden="true" />
+              Scan Waybill QR
+            </Button>
+          </div>
           <DataTable<GateWaybill>
             columns={gateWaybillColumns}
             data={pageRows}
@@ -982,9 +1083,56 @@ export function WaybillsPage() {
           {selected && (
             <>
               <DialogHeader>
-                <DialogTitle>{selected.waybill_id}</DialogTitle>
-                <DialogDescription>Voyage {selected.voyage_number}</DialogDescription>
+                <div className="flex items-start justify-between gap-4 pr-8">
+                  <div>
+                    <DialogTitle className="font-mono">{selected.waybill_id}</DialogTitle>
+                    <DialogDescription>Voyage {selected.voyage_number}</DialogDescription>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        loading={printingDoc}
+                        disabled={printingDoc || exportingPdf}
+                        onClick={() => void handlePrintSelected()}
+                        className="inline-flex items-center gap-1.5"
+                      >
+                        <Printer className="h-4 w-4" aria-hidden="true" />
+                        Print Waybill
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        loading={exportingPdf}
+                        disabled={printingDoc || exportingPdf}
+                        onClick={() => void handleExportSelectedPdf()}
+                        className="inline-flex items-center gap-1.5"
+                      >
+                        <FileDown className="h-4 w-4" aria-hidden="true" />
+                        Export PDF
+                      </Button>
+                    </div>
+                  </div>
+                  {selectedQrDataUrl && (
+                    <div className="flex shrink-0 flex-col items-center rounded-lg border border-gold-line/70 bg-page p-2">
+                      <img
+                        src={selectedQrDataUrl}
+                        alt={`QR code for waybill ${selected.waybill_id}`}
+                        className="h-20 w-20"
+                      />
+                      <span className="mt-1 font-mono text-[10px] font-semibold text-navy">
+                        {selected.waybill_id}
+                      </span>
+                    </div>
+                  )}
+                </div>
               </DialogHeader>
+              {docError && (
+                <p className="mb-3 rounded-lg border border-error/30 bg-error/5 p-2.5 text-xs text-error" role="alert">
+                  {docError}
+                </p>
+              )}
               <dl className="grid grid-cols-[135px_1fr] gap-y-2.5 text-sm">
                 <dt className="text-textMuted">Status</dt>
                 <dd><StatusBadge variant={gateStatusVariant(selected.current_status)} className="whitespace-nowrap">{selected.current_status}</StatusBadge></dd>
@@ -1110,6 +1258,12 @@ export function WaybillsPage() {
           )}
         </DialogContent>
       </Dialog>
+
+      <QrScannerModal
+        open={scannerOpen}
+        onOpenChange={setScannerOpen}
+        onScanSuccess={handleQrScanned}
+      />
     </AppPage>
   )
 }

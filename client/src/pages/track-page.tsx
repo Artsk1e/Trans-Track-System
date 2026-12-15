@@ -2,10 +2,19 @@ import { AuthShell } from '@/layouts/auth-shell'
 import { AuthCard } from '@/components/organisms/auth-card'
 import { PublicNav } from '@/components/molecules/public-nav'
 import { TrackForm } from '@/components/molecules/track-form'
+import { QrScannerModal } from '@/components/molecules/qr-scanner-modal'
 import { VesselScheduleTable } from '@/components/organisms/vessel-schedule-table'
+import { Button } from '@/components/ui/button'
+import { FileDown, Printer } from 'lucide-react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useEffect, useState } from 'react'
 import { fetchPublicVoyages, toSchedules, type VesselSchedule } from '@/lib/voyages'
+import {
+  exportWaybillPdf,
+  generateWaybillQrDataUrl,
+  printWaybillDocument,
+  type PrintableWaybill,
+} from '@/lib/waybill-document'
 import axios from 'axios'
 import { api } from '@/lib/api'
 
@@ -26,6 +35,14 @@ interface PublicTrackingResult {
   destination_port: string
   cargo_sqft: number | string
   booked_rooms: number | string
+  cargo_type?: string | null
+  cargo_description?: string | null
+  quantity?: number | string | null
+  total_weight_kg?: number | string | null
+  payment_mode?: string | null
+  freight_charge?: number | string | null
+  vehicle_plate?: string | null
+  created_at?: string | null
   etd: string | null
   eta: string | null
   status_history: TrackingStatusEvent[]
@@ -86,8 +103,25 @@ export function TrackPage() {
   const [requestError, setRequestError] = useState('')
   const [notFoundCode, setNotFoundCode] = useState('')
   const [trackResult, setTrackResult] = useState<PublicTrackingResult | null>(null)
+  const [qrDataUrl, setQrDataUrl] = useState('')
+  const [scannerOpen, setScannerOpen] = useState(false)
+  const [printing, setPrinting] = useState(false)
+  const [exportingPdf, setExportingPdf] = useState(false)
+  const [docError, setDocError] = useState('')
   const [schedules, setSchedules] = useState<VesselSchedule[]>([])
   const [schedulesLoading, setSchedulesLoading] = useState(true)
+
+  useEffect(() => {
+    let active = true
+    if (!trackResult?.waybill_number) {
+      setQrDataUrl('')
+      return
+    }
+    void generateWaybillQrDataUrl(trackResult.waybill_number)
+      .then((url) => { if (active) setQrDataUrl(url) })
+      .catch(() => { if (active) setQrDataUrl('') })
+    return () => { active = false }
+  }, [trackResult?.waybill_number])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -105,15 +139,19 @@ export function TrackPage() {
     return () => controller.abort()
   }, [])
 
-  const handleTrack = async () => {
-    const query = trackingCode.trim()
+  const handleTrack = async (overrideCode?: string) => {
+    const query = (overrideCode ?? trackingCode).trim()
     if (!query) {
       setError('Enter your waybill number.')
       setTrackResult(null)
       return
     }
+    if (overrideCode !== undefined) {
+      setTrackingCode(query)
+    }
     setError('')
     setRequestError('')
+    setDocError('')
     setNotFoundCode('')
     setLoading(true)
     setTrackResult(null)
@@ -196,6 +234,51 @@ export function TrackPage() {
     </div>
   )
 
+  const toPrintableWaybill = (result: PublicTrackingResult): PrintableWaybill => ({
+    waybillNumber: result.waybill_number,
+    voyageNumber: result.voyage_number,
+    vesselName: result.vessel_name,
+    originPort: result.origin_port,
+    destinationPort: result.destination_port,
+    departure: result.etd,
+    estimatedArrival: result.eta,
+    cargoType: result.cargo_type,
+    cargoDescription: result.cargo_description,
+    quantity: result.quantity,
+    totalWeightKg: result.total_weight_kg,
+    cargoSqft: result.cargo_sqft,
+    vehiclePlate: result.vehicle_plate,
+    paymentMode: result.payment_mode,
+    freightCharge: result.freight_charge,
+    issuedAt: result.created_at,
+  })
+
+  const handlePrintWaybill = async () => {
+    if (!trackResult) return
+    setPrinting(true)
+    setDocError('')
+    try {
+      await printWaybillDocument(toPrintableWaybill(trackResult))
+    } catch (err) {
+      setDocError(err instanceof Error ? err.message : 'Could not open print preview.')
+    } finally {
+      setPrinting(false)
+    }
+  }
+
+  const handleExportPdf = async () => {
+    if (!trackResult) return
+    setExportingPdf(true)
+    setDocError('')
+    try {
+      await exportWaybillPdf(toPrintableWaybill(trackResult))
+    } catch (err) {
+      setDocError(err instanceof Error ? err.message : 'Could not export waybill PDF.')
+    } finally {
+      setExportingPdf(false)
+    }
+  }
+
   // Show found timeline card
   const renderFoundTimeline = () => {
     const activeStep = currentStepIndex(trackResult?.status ?? '')
@@ -229,17 +312,68 @@ export function TrackPage() {
           })}
         </ol>
 
-        <dl className="mb-5 grid grid-cols-1 gap-x-4 gap-y-2 text-sm sm:grid-cols-2">
-          <div><dt className="text-xs text-textMuted">Waybill</dt><dd className="font-semibold text-heading">{trackResult?.waybill_number}</dd></div>
-          {trackResult?.client_name && (
-            <div><dt className="text-xs text-textMuted">Shipper</dt><dd className="font-medium text-heading">{trackResult.client_name}</dd></div>
+        <div className="mb-5 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+          <dl className="grid flex-1 grid-cols-1 gap-x-4 gap-y-2 text-sm sm:grid-cols-2">
+            <div><dt className="text-xs text-textMuted">Waybill</dt><dd className="font-mono font-semibold text-heading">{trackResult?.waybill_number}</dd></div>
+            {trackResult?.client_name && (
+              <div><dt className="text-xs text-textMuted">Shipper</dt><dd className="font-medium text-heading">{trackResult.client_name}</dd></div>
+            )}
+            <div><dt className="text-xs text-textMuted">Voyage &amp; Vessel</dt><dd className="font-medium text-heading">{trackResult?.voyage_number} · {trackResult?.vessel_name}</dd></div>
+            <div><dt className="text-xs text-textMuted">Route</dt><dd className="font-medium text-heading">{trackResult?.origin_port} → {trackResult?.destination_port}</dd></div>
+            <div><dt className="text-xs text-textMuted">Departure (ETD)</dt><dd className="font-medium text-heading">{formatDateTime(trackResult?.etd ?? null)}</dd></div>
+            <div><dt className="text-xs text-textMuted">Estimated Arrival (ETA)</dt><dd className="font-medium text-heading">{formatDateTime(trackResult?.eta ?? null)}</dd></div>
+            <div><dt className="text-xs text-textMuted">Cargo Space</dt><dd className="font-medium text-heading tabular-nums">{Number(trackResult?.cargo_sqft).toLocaleString('en-PH')} sq.ft</dd></div>
+          </dl>
+
+          {qrDataUrl && (
+            <div className="flex shrink-0 flex-col items-center rounded-xl border border-gold-line/70 bg-white p-2.5 text-center">
+              <img
+                src={qrDataUrl}
+                alt={`QR code for waybill ${trackResult?.waybill_number}`}
+                className="h-24 w-24"
+              />
+              <span className="mt-1 font-mono text-[11px] font-semibold text-navy">
+                {trackResult?.waybill_number}
+              </span>
+            </div>
           )}
-          <div><dt className="text-xs text-textMuted">Voyage &amp; Vessel</dt><dd className="font-medium text-heading">{trackResult?.voyage_number} · {trackResult?.vessel_name}</dd></div>
-          <div><dt className="text-xs text-textMuted">Route</dt><dd className="font-medium text-heading">{trackResult?.origin_port} → {trackResult?.destination_port}</dd></div>
-          <div><dt className="text-xs text-textMuted">Departure (ETD)</dt><dd className="font-medium text-heading">{formatDateTime(trackResult?.etd ?? null)}</dd></div>
-          <div><dt className="text-xs text-textMuted">Estimated Arrival (ETA)</dt><dd className="font-medium text-heading">{formatDateTime(trackResult?.eta ?? null)}</dd></div>
-          <div><dt className="text-xs text-textMuted">Cargo Space</dt><dd className="font-medium text-heading tabular-nums">{Number(trackResult?.cargo_sqft).toLocaleString('en-PH')} sq.ft</dd></div>
-        </dl>
+        </div>
+
+        <div className="mb-5 flex flex-wrap items-center gap-2 border-y border-gold-line/40 py-3">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            loading={printing}
+            disabled={printing || exportingPdf}
+            onClick={() => void handlePrintWaybill()}
+            className="inline-flex items-center gap-1.5 bg-white"
+          >
+            <Printer className="h-4 w-4" aria-hidden="true" />
+            Print Waybill
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            loading={exportingPdf}
+            disabled={printing || exportingPdf}
+            onClick={() => void handleExportPdf()}
+            className="inline-flex items-center gap-1.5 bg-white"
+          >
+            <FileDown className="h-4 w-4" aria-hidden="true" />
+            Export PDF
+          </Button>
+          <span className="text-xs text-textMuted">
+            Includes QR code &amp; waybill particulars (without live status).
+          </span>
+        </div>
+
+        {docError && (
+          <p className="mb-4 rounded-lg border border-error/30 bg-error/5 p-3 text-xs text-error" role="alert">
+            {docError}
+          </p>
+        )}
 
         <h4 className="mb-3 text-sm font-semibold text-heading">Tracking history</h4>
         {trackResult?.status_history.length ? (
@@ -288,7 +422,8 @@ export function TrackPage() {
           <TrackForm
             value={trackingCode}
             onChange={handleTrackingCodeChange}
-            onSubmit={handleTrack}
+            onSubmit={() => void handleTrack()}
+            onScanQr={() => setScannerOpen(true)}
             loading={loading}
             error={error}
           />
@@ -315,6 +450,14 @@ export function TrackPage() {
           onViewAll={() => navigate('/schedule')}
         />
       </div>
+
+      <QrScannerModal
+        open={scannerOpen}
+        onOpenChange={setScannerOpen}
+        onScanSuccess={(scannedCode) => {
+          void handleTrack(scannedCode)
+        }}
+      />
     </AuthShell>
   )
 }
