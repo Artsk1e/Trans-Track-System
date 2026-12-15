@@ -104,6 +104,7 @@ export function DeckAllocationPage() {
   const [actionError, setActionError] = useState('')
   const [actionNotice, setActionNotice] = useState('')
   const [statusUpdateLoading, setStatusUpdateLoading] = useState(false)
+  const [confirmCancelVoyage, setConfirmCancelVoyage] = useState(false)
   const [statusUpdateError, setStatusUpdateError] = useState('')
   const [statusUpdateNotice, setStatusUpdateNotice] = useState('')
   const [allocRefreshKey, setAllocRefreshKey] = useState(0)
@@ -158,6 +159,7 @@ export function DeckAllocationPage() {
   const voyageIsLocked = Boolean(selectedVoyage && !voyageAllowsLoading)
   const canManageVoyage = user ? getFrontendRole(user.role) === 'ADMIN' : false
   const nextVoyageTransition = VOYAGE_TRANSITIONS[selectedVoyageStatus]
+  const canCancelVoyage = ['SCHEDULED', 'BOARDING'].includes(selectedVoyageStatus)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -215,8 +217,8 @@ export function DeckAllocationPage() {
       isPrepaidUnpaid(allocation)
   )
 
-  const handleAdvanceVoyage = async () => {
-    if (!selectedVoyage || !token || !nextVoyageTransition) return
+  const handleUpdateVoyageStatus = async (targetStatus: string) => {
+    if (!selectedVoyage || !token) return
 
     setStatusUpdateLoading(true)
     setStatusUpdateError('')
@@ -227,11 +229,11 @@ export function DeckAllocationPage() {
         data?: { voyage_status?: string }
       }>(
         `/master/voyages/${selectedVoyage.voyage_id}`,
-        { voyage_status: nextVoyageTransition.next },
+        { voyage_status: targetStatus },
         { headers: { Authorization: `Bearer ${token}` } }
       )
       const updatedStatus = response.data?.data?.voyage_status
-      if (!response.data?.success || !updatedStatus || normalizeStatus(updatedStatus) !== nextVoyageTransition.next) {
+      if (!response.data?.success || !updatedStatus || normalizeStatus(updatedStatus) !== targetStatus) {
         throw new Error('The server did not confirm the voyage status update.')
       }
 
@@ -241,6 +243,7 @@ export function DeckAllocationPage() {
           : voyage
       ))
       setSelectedWaybills([])
+      setConfirmCancelVoyage(false)
       setStatusUpdateNotice(`${selectedVoyage.voyage_number} is now ${formatStatus(updatedStatus)}.`)
       setAllocRefreshKey((key) => key + 1)
     } catch (err) {
@@ -305,9 +308,19 @@ export function DeckAllocationPage() {
           <>
             {voyageIsLocked && selectedVoyage && (
               <div className="rounded-xl border border-warning/40 bg-warning/10 p-4 text-sm" role="status">
-                <p className="font-semibold text-heading">Voyage in transit — deck allocation locked</p>
+                <p className="font-semibold text-heading">
+                  {selectedVoyageStatus === 'CANCELLED'
+                    ? 'Voyage cancelled — deck allocation locked'
+                    : selectedVoyageStatus === 'ARRIVED'
+                      ? 'Voyage arrived — deck allocation locked'
+                      : 'Voyage in transit — deck allocation locked'}
+                </p>
                 <p className="mt-1 text-textMuted">
-                  {selectedVoyage.voyage_number} has departed, so cargo can no longer be loaded. The manifest is read-only.
+                  {selectedVoyageStatus === 'CANCELLED'
+                    ? `${selectedVoyage.voyage_number} has been cancelled. Reschedule it in Fleet Registry if needed.`
+                    : selectedVoyageStatus === 'ARRIVED'
+                      ? `${selectedVoyage.voyage_number} has arrived. The manifest is now read-only.`
+                      : `${selectedVoyage.voyage_number} has departed, so cargo can no longer be loaded. The manifest is read-only.`}
                 </p>
               </div>
             )}
@@ -319,6 +332,7 @@ export function DeckAllocationPage() {
                   onChange={(vesselId) => {
                     setSelectedVesselId(vesselId)
                     setSelectedVoyageId('')
+                    setConfirmCancelVoyage(false)
                     setStatusUpdateError('')
                     setStatusUpdateNotice('')
                   }}
@@ -336,6 +350,7 @@ export function DeckAllocationPage() {
                       value={selectedVoyage ? String(selectedVoyage.voyage_id) : ''}
                       onChange={(event) => {
                         setSelectedVoyageId(event.target.value)
+                        setConfirmCancelVoyage(false)
                         setStatusUpdateError('')
                         setStatusUpdateNotice('')
                       }}
@@ -429,15 +444,55 @@ export function DeckAllocationPage() {
                     </span>
                   </div>
                 </div>
-                {canManageVoyage && nextVoyageTransition && (
-                  <Button
-                    type="button"
-                    loading={statusUpdateLoading}
-                    disabled={statusUpdateLoading}
-                    onClick={() => void handleAdvanceVoyage()}
-                  >
-                    {nextVoyageTransition.label}
-                  </Button>
+                {canManageVoyage && (nextVoyageTransition || canCancelVoyage) && (
+                  <div className="flex flex-wrap items-center gap-3">
+                    {nextVoyageTransition && !confirmCancelVoyage && (
+                      <Button
+                        type="button"
+                        loading={statusUpdateLoading}
+                        disabled={statusUpdateLoading}
+                        onClick={() => void handleUpdateVoyageStatus(nextVoyageTransition.next)}
+                      >
+                        {nextVoyageTransition.label}
+                      </Button>
+                    )}
+                    {canCancelVoyage && !confirmCancelVoyage && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        disabled={statusUpdateLoading}
+                        aria-label={`Cancel voyage ${selectedVoyage.voyage_number}`}
+                        className="border-error/40 text-error hover:border-error hover:bg-error/10"
+                        onClick={() => setConfirmCancelVoyage(true)}
+                      >
+                        Cancel Voyage
+                      </Button>
+                    )}
+                    {canCancelVoyage && confirmCancelVoyage && (
+                      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-error/30 bg-error/5 px-3 py-2" role="alert">
+                        <span className="text-xs font-medium text-error">Cancel {selectedVoyage.voyage_number}?</span>
+                        <Button
+                          type="button"
+                          size="sm"
+                          loading={statusUpdateLoading}
+                          disabled={statusUpdateLoading}
+                          className="bg-error text-white hover:bg-error/90"
+                          onClick={() => void handleUpdateVoyageStatus('CANCELLED')}
+                        >
+                          Confirm Cancel
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          disabled={statusUpdateLoading}
+                          onClick={() => setConfirmCancelVoyage(false)}
+                        >
+                          Keep Voyage
+                        </Button>
+                      </div>
+                    )}
+                  </div>
                 )}
               </div>
             )}
