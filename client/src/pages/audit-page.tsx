@@ -7,7 +7,6 @@ import { StatusBadge } from '@/components/ui/status-badge'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api } from '@/lib/api'
-import { cn } from '@/lib/utils'
 
 interface AuditLog {
   audit_id: number
@@ -218,49 +217,84 @@ export function AuditPage() {
 
       <Dialog open={detailLog !== null} onOpenChange={(open) => { if (!open) setDetailLog(null) }}>
         {detailLog && (
-          <DialogContent
-            className={cn(
-              'left-auto right-0 top-0 h-full w-full max-w-md translate-x-0 translate-y-0 rounded-none',
-              'data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right',
-              'data-[state=closed]:zoom-out-100 data-[state=open]:zoom-in-100'
-            )}
-          >
-            <DialogTitle className="pr-8 text-h2">Audit details</DialogTitle>
-            <DialogDescription className="mt-1 text-sm text-slate">{eventLabel(detailLog).label} · {ENTITY_LABELS[detailLog.table_name] ?? detailLog.table_name} {detailLog.record_id || ''}</DialogDescription>
+          <DialogContent className="flex max-h-[85vh] max-w-2xl flex-col overflow-hidden p-0">
+            <div className="border-b border-gray-100 px-6 py-5 pr-14">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <DialogTitle className="text-h2">Audit details</DialogTitle>
+                <StatusBadge variant={eventLabel(detailLog).variant}>
+                  {eventLabel(detailLog).label}
+                </StatusBadge>
+              </div>
+              <DialogDescription className="mt-1 text-sm text-slate">
+                {ENTITY_LABELS[detailLog.table_name] ?? detailLog.table_name}
+                {detailLog.record_id ? (
+                  <>
+                    {' · '}
+                    <span className="font-mono font-medium text-heading">{detailLog.record_id}</span>
+                  </>
+                ) : null}
+              </DialogDescription>
+            </div>
 
-            <dl className="mt-4 grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
+            <div className="flex-1 space-y-5 overflow-y-auto px-6 py-5">
+              <dl className="grid grid-cols-1 gap-3 rounded-xl border border-gray-100 bg-page p-4 text-sm sm:grid-cols-3">
+                <div>
+                  <dt className="text-[11px] font-semibold uppercase tracking-wide text-slate">Actor</dt>
+                  <dd className="mt-1 font-medium text-heading">{detailLog.changed_by || 'Unknown actor'}</dd>
+                </div>
+                <div>
+                  <dt className="text-[11px] font-semibold uppercase tracking-wide text-slate">Timestamp</dt>
+                  <dd className="mt-1 font-medium text-heading tabular-nums">
+                    {Number.isNaN(Date.parse(detailLog.changed_at)) ? 'Time unavailable' : new Date(detailLog.changed_at).toLocaleString()}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-[11px] font-semibold uppercase tracking-wide text-slate">Operation</dt>
+                  <dd className="mt-1 font-mono text-xs font-semibold text-heading">{detailLog.operation}</dd>
+                </div>
+              </dl>
+
+              <p className="rounded-lg border border-gold-line/60 bg-gold-line/10 px-4 py-3 text-sm text-textPrimary">
+                {changeSummary(detailLog)}
+              </p>
+
               <div>
-                <dt className="text-xs uppercase tracking-wide text-slate">Who</dt>
-                <dd className="mt-1 font-medium text-heading">{detailLog.changed_by || 'Unknown actor'}</dd>
+                <h3 className="text-sm font-semibold text-heading">Field changes</h3>
+                {changedFields(detailLog).length === 0 ? (
+                  <p className="mt-2 rounded-lg bg-page p-4 text-sm text-slate">
+                    No field-level changes were recorded.
+                  </p>
+                ) : (
+                  <div className="mt-2 overflow-x-auto rounded-xl border border-gray-100">
+                    <table className="w-full text-left text-xs">
+                      <thead>
+                        <tr className="border-b border-gold-line bg-page text-slate">
+                          <th scope="col" className="px-3.5 py-2.5 font-semibold">Field</th>
+                          <th scope="col" className="px-3.5 py-2.5 font-semibold">Before</th>
+                          <th scope="col" className="px-3.5 py-2.5 font-semibold">After</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {changedFields(detailLog).map((change) => (
+                          <tr key={change.field} className="border-b border-gray-100 last:border-0">
+                            <td className="whitespace-nowrap px-3.5 py-2.5 font-medium text-heading">{change.field}</td>
+                            <td className="break-words px-3.5 py-2.5 text-slate">{change.before}</td>
+                            <td className="break-words bg-success-bg/15 px-3.5 py-2.5 font-medium text-heading">{change.after}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
               </div>
-              <div>
-                <dt className="text-xs uppercase tracking-wide text-slate">When</dt>
-                <dd className="mt-1 font-medium text-heading">{Number.isNaN(Date.parse(detailLog.changed_at)) ? 'Time unavailable' : new Date(detailLog.changed_at).toLocaleString()}</dd>
-              </div>
-            </dl>
+            </div>
 
-            <p className="mt-4 rounded-lg bg-page p-3 text-sm text-textPrimary">{changeSummary(detailLog)}</p>
-
-            <h3 className="mt-5 text-sm font-semibold text-heading">What changed</h3>
-            {changedFields(detailLog).length === 0 ? (
-              <p className="mt-2 rounded-lg bg-page p-3 text-sm text-slate">No field-level changes were recorded.</p>
-            ) : (
-              <div className="mt-2 max-h-[45vh] overflow-y-auto rounded-lg border border-gray-100">
-                <table className="w-full text-left text-xs">
-                  <thead><tr className="border-b border-gold-line bg-page text-slate"><th scope="col" className="px-3 py-2">Field</th><th scope="col" className="px-3 py-2">Before</th><th scope="col" className="px-3 py-2">After</th></tr></thead>
-                  <tbody>
-                    {changedFields(detailLog).map((change) => (
-                      <tr key={change.field} className="border-b border-gray-100 last:border-0">
-                        <td className="px-3 py-2 font-medium text-heading">{change.field}</td>
-                        <td className="break-words px-3 py-2 text-slate">{change.before}</td>
-                        <td className="break-words px-3 py-2 text-textPrimary">{change.after}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-            <p className="mt-3 text-xs text-slate">Sensitive fields (passwords, tracking codes) are hidden.</p>
+            <div className="flex flex-col gap-2 border-t border-gray-100 bg-page/60 px-6 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-xs text-slate">Sensitive fields (passwords, tracking codes) are hidden.</p>
+              <Button type="button" variant="secondary" size="sm" onClick={() => setDetailLog(null)}>
+                Close
+              </Button>
+            </div>
           </DialogContent>
         )}
       </Dialog>
