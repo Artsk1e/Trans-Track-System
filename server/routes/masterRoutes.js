@@ -174,7 +174,7 @@ router.patch('/voyages/:id', authorizeRoles('ADMIN'), async (req, res, next) => 
     if (req.body.voyage_status !== undefined && !['SCHEDULED', 'BOARDING', 'DEPARTED', 'ARRIVED', 'CANCELLED'].includes(req.body.voyage_status)) {
       return res.status(400).json({ success: false, error: 'voyage_status must be SCHEDULED, BOARDING, DEPARTED, ARRIVED or CANCELLED.' });
     }
-    const voyage = await MasterService.updateVoyage(req.params.id, req.body);
+    const voyage = await MasterService.updateVoyage(req.params.id, req.body, req.user?.user_id || null);
     if (!voyage) return res.status(404).json({ success: false, error: 'Voyage not found or nothing to update' });
     res.json({ success: true, data: voyage, message: 'Voyage updated' });
   } catch (e) {

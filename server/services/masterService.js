@@ -3,6 +3,7 @@ const Port = require('../models/Port');
 const Vessel = require('../models/Vessel');
 const Voyage = require('../models/Voyage');
 const Client = require('../models/Client');
+const WaybillStatusLog = require('../models/WaybillStatusLog');
 
 const VOYAGE_TRANSITIONS = {
   SCHEDULED: ['BOARDING', 'CANCELLED'],
@@ -69,7 +70,7 @@ const MasterService = {
       return Voyage.create(data, client);
     });
   },
-  async updateVoyage(id, fields) {
+  async updateVoyage(id, fields, userId = null) {
     return pool.withTransaction(async (client) => {
       const voyage = await Voyage.find(id, client, true);
       if (!voyage) return null;
@@ -126,17 +127,58 @@ const MasterService = {
 
         await voyage.updateStatus(fields.voyage_status, client);
         if (fields.voyage_status === 'DEPARTED') {
-          await client.query(
-            `UPDATE waybills w
-             SET current_status_id = (SELECT status_id FROM waybill_statuses WHERE status_code = 'IN_TRANSIT')
-             WHERE w.voyage_id = $1
-               AND w.current_status_id = (SELECT status_id FROM waybill_statuses WHERE status_code = 'LOADED')`,
-            [voyage.voyage_id]
+          const statusRows = await client.query(
+            `SELECT status_code, status_id FROM waybill_statuses WHERE status_code IN ('LOADED', 'IN_TRANSIT')`
           );
+          const statusMap = Object.fromEntries(statusRows.rows.map((r) => [r.status_code, r.status_id]));
+          if (statusMap.LOADED && statusMap.IN_TRANSIT) {
+            const moved = await client.query(
+              `UPDATE waybills
+               SET current_status_id = $1
+               WHERE voyage_id = $2 AND current_status_id = $3
+               RETURNING waybill_id`,
+              [statusMap.IN_TRANSIT, voyage.voyage_id, statusMap.LOADED]
+            );
+            for (const row of moved.rows) {
+              await WaybillStatusLog.create(client, {
+                waybill_id: row.waybill_id,
+                updated_by_user: userId,
+                previous_status_id: statusMap.LOADED,
+                new_status_id: statusMap.IN_TRANSIT,
+                location_name: 'At Sea',
+                remarks: `Voyage ${voyage.voyage_number} departed — cargo in transit`
+              });
+            }
+          }
+        }
+        if (fields.voyage_status === 'ARRIVED') {
+          const statusRows = await client.query(
+            `SELECT status_code, status_id FROM waybill_statuses WHERE status_code IN ('IN_TRANSIT', 'DELIVERED')`
+          );
+          const statusMap = Object.fromEntries(statusRows.rows.map((r) => [r.status_code, r.status_id]));
+          if (statusMap.IN_TRANSIT && statusMap.DELIVERED) {
+            const moved = await client.query(
+              `UPDATE waybills
+               SET current_status_id = $1
+               WHERE voyage_id = $2 AND current_status_id = $3
+               RETURNING waybill_id`,
+              [statusMap.DELIVERED, voyage.voyage_id, statusMap.IN_TRANSIT]
+            );
+            for (const row of moved.rows) {
+              await WaybillStatusLog.create(client, {
+                waybill_id: row.waybill_id,
+                updated_by_user: userId,
+                previous_status_id: statusMap.IN_TRANSIT,
+                new_status_id: statusMap.DELIVERED,
+                location_name: 'Destination Port',
+                remarks: `Voyage ${voyage.voyage_number} arrived — cargo delivered`
+              });
+            }
+          }
         }
       }
       return voyage;
-    });
+    }, userId);
   }
 };
 

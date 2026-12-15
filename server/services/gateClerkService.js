@@ -94,30 +94,26 @@ const GateClerkService = {
         throw Object.assign(new Error('Invalid status code'), { statusCode: 400 });
       }
 
-      if (
-        (normalizedStatus === 'IN_TRANSIT' || normalizedStatus === 'DELIVERED') &&
-        !['DEPARTED', 'ARRIVED'].includes(waybill.voyage_status)
-      ) {
+      if (normalizedStatus === 'IN_TRANSIT' || normalizedStatus === 'DELIVERED') {
         throw Object.assign(
-          new Error(`Cannot mark as ${normalizedStatus} while voyage is ${waybill.voyage_status}.`),
+          new Error(`Cannot manually mark as ${normalizedStatus}. Update the voyage lifecycle (Departed / Arrived) in Deck Allocation instead.`),
           { statusCode: 409 }
         );
       }
 
-      // Payment lifecycle rules (CONCERNS_AND_SYSTEM_ANALYSIS §7):
-      // - PREPAID must be PAID before LOADED
-      // - DELIVERED requires PAID unless payment_mode is ACCOUNT
+      if (normalizedStatus === 'LOADED' && waybill.voyage_status !== 'BOARDING') {
+        throw Object.assign(
+          new Error(`Cannot mark as LOADED while voyage is ${waybill.voyage_status}. Start boarding on Deck Allocation first.`),
+          { statusCode: 409 }
+        );
+      }
+
+      // Payment lifecycle rule:
+      // - PREPAID must be PAID before LOADED (COLLECT & ACCOUNT may load unpaid)
       const isSettled = waybill.payment_code === 'PAID';
-      const isAccount = waybill.payment_mode === 'ACCOUNT';
 
       if (normalizedStatus === 'LOADED' && waybill.payment_mode === 'PREPAID' && !isSettled) {
         throw Object.assign(new Error('Prepaid waybills must be marked PAID before loading.'), { statusCode: 409 });
-      }
-      if (normalizedStatus === 'DELIVERED' && !isSettled && !isAccount) {
-        throw Object.assign(
-          new Error('Cannot mark as DELIVERED: payment must be PAID or the waybill must be on ACCOUNT terms.'),
-          { statusCode: 409 }
-        );
       }
 
       await waybill.transitionStatus(

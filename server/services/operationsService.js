@@ -30,6 +30,21 @@ const OicService = {
   // Load waybills onto vessel: marks LOADED + logs transitions, atomic
   async loadWaybills(voyageId, waybillIds, userId) {
     return pool.withTransaction(async (client) => {
+      const voyageRes = await client.query(
+        'SELECT voyage_id, voyage_number, voyage_status FROM voyages WHERE voyage_id = $1 FOR UPDATE',
+        [voyageId]
+      );
+      const voyage = voyageRes.rows[0];
+      if (!voyage) {
+        throw Object.assign(new Error('Voyage not found.'), { statusCode: 404 });
+      }
+      if (voyage.voyage_status !== 'BOARDING') {
+        throw Object.assign(
+          new Error(`Cannot load cargo while voyage ${voyage.voyage_number} is ${voyage.voyage_status}. Start boarding first.`),
+          { statusCode: 409 }
+        );
+      }
+
       // Enforce PREPAID loading gate (CONCERNS_AND_SYSTEM_ANALYSIS §7)
       const unpaidPrepaid = await client.query(
         `SELECT w.waybill_id
