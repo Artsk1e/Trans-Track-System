@@ -87,7 +87,10 @@ type VoyageForm =
       mode: 'edit'
       voyage_id: number
       voyage_number: string
+      current_status: Voyage['voyage_status']
       voyage_status: Voyage['voyage_status']
+      departure: string
+      estimated_arrival: string
     }
 
 const numberValue = (value: number | string | null | undefined) => {
@@ -116,6 +119,16 @@ const voyageStatusOptions = [
   { value: 'ARRIVED', label: 'Arrived' },
   { value: 'CANCELLED', label: 'Cancelled' },
 ]
+
+// Forward-only voyage lifecycle: cancellation is only permitted while SCHEDULED;
+// CANCELLED voyages may be rescheduled back to SCHEDULED with updated times.
+const VOYAGE_NEXT_STATUSES: Record<Voyage['voyage_status'], Voyage['voyage_status'][]> = {
+  SCHEDULED: ['BOARDING', 'CANCELLED'],
+  BOARDING: ['DEPARTED'],
+  DEPARTED: ['ARRIVED'],
+  ARRIVED: [],
+  CANCELLED: ['SCHEDULED'],
+}
 
 const clientTypeOptions = [
   { value: 'BOTH', label: 'Shipper & Consignee' },
@@ -275,13 +288,20 @@ export function FleetPage() {
   }
 
   const startEditVoyage = (voyage: Voyage) => {
+    const allowed = VOYAGE_NEXT_STATUSES[voyage.voyage_status] ?? []
+    if (allowed.length === 0) return
+    const nextDep = new Date(Date.now() + 86400000)
+    const nextArr = new Date(nextDep.getTime() + 12 * 3600000)
     setNotice('')
     setFormError('')
     setVoyageForm({
       mode: 'edit',
       voyage_id: voyage.voyage_id,
       voyage_number: voyage.voyage_number,
-      voyage_status: voyage.voyage_status,
+      current_status: voyage.voyage_status,
+      voyage_status: allowed[0],
+      departure: voyage.voyage_status === 'CANCELLED' ? nextDep.toISOString().slice(0, 16) : '',
+      estimated_arrival: voyage.voyage_status === 'CANCELLED' ? nextArr.toISOString().slice(0, 16) : '',
     })
     setVesselForm(null)
     setPortForm(null)
@@ -408,10 +428,17 @@ export function FleetPage() {
         }, { headers: token ? { Authorization: `Bearer ${token}` } : undefined })
         setNotice('New voyage scheduled successfully at full vessel capacity.')
       } else {
+        const isReschedule = voyageForm.current_status === 'CANCELLED' && voyageForm.voyage_status === 'SCHEDULED'
         await api.patch(`/master/voyages/${voyageForm.voyage_id}`, {
           voyage_status: voyageForm.voyage_status,
+          ...(isReschedule
+            ? {
+                departure: new Date(voyageForm.departure).toISOString(),
+                estimated_arrival: new Date(voyageForm.estimated_arrival).toISOString(),
+              }
+            : {}),
         }, { headers: token ? { Authorization: `Bearer ${token}` } : undefined })
-        setNotice('Voyage status updated.')
+        setNotice(isReschedule ? 'Cancelled voyage rescheduled to Scheduled.' : 'Voyage status updated.')
       }
       setVoyageForm(null)
       setVoyagesLoading(true)
@@ -558,7 +585,32 @@ export function FleetPage() {
             </div>
           ) : (
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <Select label="Voyage status" options={voyageStatusOptions} value={voyageForm.voyage_status} onChange={(e) => setVoyageForm({ ...voyageForm, voyage_status: e.target.value as Voyage['voyage_status'] })} />
+              <Select
+                label={`Next status (currently ${voyageForm.current_status})`}
+                options={voyageStatusOptions.filter((opt) =>
+                  VOYAGE_NEXT_STATUSES[voyageForm.current_status].includes(opt.value as Voyage['voyage_status'])
+                )}
+                value={voyageForm.voyage_status}
+                onChange={(e) => setVoyageForm({ ...voyageForm, voyage_status: e.target.value as Voyage['voyage_status'] })}
+              />
+              {voyageForm.current_status === 'CANCELLED' && (
+                <>
+                  <TextInput
+                    label="New Scheduled Departure"
+                    type="datetime-local"
+                    value={voyageForm.departure}
+                    onChange={(e) => setVoyageForm({ ...voyageForm, departure: e.target.value })}
+                    required
+                  />
+                  <TextInput
+                    label="New Estimated Arrival"
+                    type="datetime-local"
+                    value={voyageForm.estimated_arrival}
+                    onChange={(e) => setVoyageForm({ ...voyageForm, estimated_arrival: e.target.value })}
+                    required
+                  />
+                </>
+              )}
             </div>
           )}
           <div className="mt-5 flex justify-end">
@@ -657,7 +709,15 @@ export function FleetPage() {
                     <td data-label="Route" className="px-3 py-4 text-xs text-slate">{v.origin_port_code} → {v.destination_port_code}</td>
                     <td data-label="Departure" className="px-3 py-4 text-xs">{formatDateTime(v.departure)}</td>
                     <td data-label="Status" className="px-3 py-4"><StatusBadge variant={voyageStatusVariant(v.voyage_status)}>{v.voyage_status}</StatusBadge></td>
-                    <td data-label="Action" className="px-3 py-4 text-right"><Button variant="ghost" size="sm" aria-label={`Update voyage ${v.voyage_number}`} onClick={() => startEditVoyage(v)}>Update</Button></td>
+                    <td data-label="Action" className="px-3 py-4 text-right">
+                      {VOYAGE_NEXT_STATUSES[v.voyage_status].length > 0 ? (
+                        <Button variant="ghost" size="sm" aria-label={`Update voyage ${v.voyage_number}`} onClick={() => startEditVoyage(v)}>
+                          {v.voyage_status === 'CANCELLED' ? 'Reschedule' : 'Update'}
+                        </Button>
+                      ) : (
+                        <span className="text-xs text-slate">Final</span>
+                      )}
+                    </td>
                   </tr>
                 ))}</tbody>
               </table>
