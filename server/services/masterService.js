@@ -6,7 +6,7 @@ const Client = require('../models/Client');
 
 const VOYAGE_TRANSITIONS = {
   SCHEDULED: ['BOARDING', 'CANCELLED'],
-  BOARDING: ['DEPARTED'],
+  BOARDING: ['DEPARTED', 'CANCELLED'],
   DEPARTED: ['ARRIVED'],
   ARRIVED: [],
   CANCELLED: ['SCHEDULED']
