@@ -39,8 +39,6 @@ const NEXT_STATUS: Record<string, { code: string; label: string }> = {
   'En Route': { code: 'GATE_CHECKED_IN', label: 'Gate Checked In' },
   'Gate Checked In': { code: 'STAGED', label: 'Staged' },
   'Staged': { code: 'LOADED', label: 'Loaded' },
-  'Loaded': { code: 'IN_TRANSIT', label: 'In Transit' },
-  'In Transit': { code: 'DELIVERED', label: 'Delivered' },
 }
 
 const cargoTypeOptions: SelectOption[] = [
@@ -476,12 +474,6 @@ export function WaybillsPage() {
     selected.payment_mode === 'PREPAID' &&
     selected.payment_status_code !== 'PAID'
   )
-  const paymentBlocksDelivery = Boolean(
-    selected &&
-    nextStatus?.code === 'DELIVERED' &&
-    selected.payment_status_code !== 'PAID' &&
-    selected.payment_mode !== 'ACCOUNT'
-  )
   const estimatedFreight = estimateFreight(form.cargoType, form.space)
 
   const updateForm = (field: FormField, value: string) => {
@@ -662,10 +654,6 @@ export function WaybillsPage() {
     if (!next) return
     if (next.code === 'LOADED' && selected.payment_mode === 'PREPAID' && selected.payment_status_code !== 'PAID') {
       setStatusError('Prepaid waybills must be marked Paid before loading onto the vessel.')
-      return
-    }
-    if (next.code === 'DELIVERED' && selected.payment_status_code !== 'PAID' && selected.payment_mode !== 'ACCOUNT') {
-      setStatusError('Collect the balance or set the payment mode to Account before marking this waybill Delivered.')
       return
     }
     if (!token) {
@@ -1018,7 +1006,7 @@ export function WaybillsPage() {
                 <dd className="font-medium text-heading">{selected.vehicle_plate || '—'}</dd>
                 <dt className="text-textMuted">Gate Check-in</dt>
                 <dd className="font-medium text-heading">{formatDateTime(selected.gate_checkin_time)}</dd>
-                <dt className="text-textMuted">Cashier Status</dt>
+                <dt className="text-textMuted">Payment Status</dt>
                 <dd>
                   <div className="flex flex-col gap-2">
                     <div>
@@ -1029,7 +1017,7 @@ export function WaybillsPage() {
                         {selected.payment_status}
                       </StatusBadge>
                     </div>
-                    {selected.payment_status_code !== 'PAID' && (
+                    {selected.payment_status_code !== 'PAID' && selected.payment_status_code !== 'REFUNDED' && (
                       <div className="flex flex-wrap gap-2">
                         <Button
                           type="button"
@@ -1075,7 +1063,7 @@ export function WaybillsPage() {
                     variant="primary"
                     onClick={() => void handleAdvanceStatus()}
                     loading={statusUpdating}
-                    disabled={statusUpdating || cancelling || paymentBlocksLoading || paymentBlocksDelivery}
+                    disabled={statusUpdating || cancelling || paymentBlocksLoading}
                   >
                     Move to {nextStatus.label}
                   </Button>
@@ -1084,12 +1072,14 @@ export function WaybillsPage() {
                       Prepaid cargo must be marked Paid before loading onto the vessel.
                     </p>
                   )}
-                  {paymentBlocksDelivery && (
-                    <p className="text-sm text-error" role="note">
-                      Payment must be marked Paid, or billed on Account, before releasing cargo as Delivered.
-                    </p>
-                  )}
                 </div>
+              )}
+              {(selected.current_status === 'Loaded' || selected.current_status === 'In Transit') && (
+                <p className="mt-4 rounded-lg border border-border bg-page p-3 text-xs text-textMuted" role="note">
+                  {selected.current_status === 'Loaded'
+                    ? 'Cargo is loaded. Marking the voyage Departed in Deck Allocation will automatically move this waybill to In Transit.'
+                    : 'Cargo is in transit. Marking the voyage Arrived in Deck Allocation will automatically move this waybill to Delivered.'}
+                </p>
               )}
               {selected.current_status === 'Booked' && !selected.gate_checkin_time && (
                 <div className="mt-5 space-y-3">
@@ -1103,7 +1093,7 @@ export function WaybillsPage() {
                   </Button>
                 </div>
               )}
-              {selected.current_status === 'Booked' && (
+              {selected.current_status === 'Booked' && selected.payment_status_code === 'UNPAID' && (
                 <div className="mt-4">
                   <Button
                     type="button"

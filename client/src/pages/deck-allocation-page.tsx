@@ -155,8 +155,9 @@ export function DeckAllocationPage() {
   const selectedVoyage =
     vesselVoyages.find((voyage) => String(voyage.voyage_id) === selectedVoyageId) ?? defaultVoyage
   const selectedVoyageStatus = selectedVoyage ? normalizeStatus(selectedVoyage.voyage_status) : ''
-  const voyageAllowsLoading = ['SCHEDULED', 'BOARDING', 'DELAYED'].includes(selectedVoyageStatus)
-  const voyageIsLocked = Boolean(selectedVoyage && !voyageAllowsLoading)
+  const voyageAllowsLoading = selectedVoyageStatus === 'BOARDING'
+  const voyageAwaitingBoarding = selectedVoyageStatus === 'SCHEDULED'
+  const voyageIsLocked = Boolean(selectedVoyage && !['SCHEDULED', 'BOARDING'].includes(selectedVoyageStatus))
   const canManageVoyage = user ? getFrontendRole(user.role) === 'ADMIN' : false
   const nextVoyageTransition = VOYAGE_TRANSITIONS[selectedVoyageStatus]
   const canCancelVoyage = ['SCHEDULED', 'BOARDING'].includes(selectedVoyageStatus)
@@ -505,6 +506,12 @@ export function DeckAllocationPage() {
             {statusUpdateNotice && (
               <p className="rounded-lg border border-success-bg bg-success-bg/20 p-3 text-sm text-success-text" role="status">
                 {statusUpdateNotice}
+              </p>
+            )}
+
+            {voyageAwaitingBoarding && selectedVoyage && (
+              <p className="rounded-lg border border-info/30 bg-info/5 p-3.5 text-sm text-heading" role="status">
+                <strong>{selectedVoyage.voyage_number}</strong> is still Scheduled. Click <strong>Start Boarding</strong> above before loading cargo onto the vessel.
               </p>
             )}
 
