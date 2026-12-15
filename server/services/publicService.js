@@ -15,6 +15,14 @@ const PublicService = {
         p2.port_name AS destination_port,
         w.cargo_sqft,
         w.booked_rooms,
+        w.cargo_type,
+        w.cargo_description,
+        w.quantity,
+        w.total_weight_kg,
+        w.payment_mode,
+        w.freight_charge,
+        w.vehicle_plate,
+        w.created_at,
         v.departure AS etd,
         v.estimated_arrival AS eta
       FROM waybills w
