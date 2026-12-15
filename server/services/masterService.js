@@ -6,10 +6,10 @@ const Client = require('../models/Client');
 
 const VOYAGE_TRANSITIONS = {
   SCHEDULED: ['BOARDING', 'CANCELLED'],
-  BOARDING: ['DEPARTED', 'CANCELLED'],
+  BOARDING: ['DEPARTED'],
   DEPARTED: ['ARRIVED'],
   ARRIVED: [],
-  CANCELLED: []
+  CANCELLED: ['SCHEDULED']
 };
 
 // Master data encoding — thin delegation to the domain model classes
@@ -81,6 +81,49 @@ const MasterService = {
             { statusCode: 409 }
           );
         }
+
+        // Rescheduling a CANCELLED voyage back to SCHEDULED enforces vessel availability + schedule dates
+        if (voyage.voyage_status === 'CANCELLED' && fields.voyage_status === 'SCHEDULED') {
+          const vesselRes = await client.query(
+            'SELECT vessel_id, is_active, status FROM vessels WHERE vessel_id = $1 FOR UPDATE',
+            [voyage.vessel_id]
+          );
+          const vessel = vesselRes.rows[0];
+          if (!vessel || !vessel.is_active || vessel.status !== 'ACTIVE') {
+            throw Object.assign(
+              new Error('Vessel is inactive or under maintenance and cannot be rescheduled.'),
+              { statusCode: 409 }
+            );
+          }
+          const ongoing = await Voyage.hasOngoingVoyage(voyage.vessel_id, client);
+          if (ongoing) {
+            throw Object.assign(
+              new Error(`Cannot reschedule: vessel already has an ongoing voyage (${ongoing.voyage_number} - ${ongoing.voyage_status}).`),
+              { statusCode: 409 }
+            );
+          }
+
+          const nextDep = fields.departure || voyage.departure;
+          const nextEta = fields.estimated_arrival || voyage.estimated_arrival;
+          const depDate = new Date(nextDep);
+          const etaDate = new Date(nextEta);
+          if (Number.isNaN(depDate.getTime()) || Number.isNaN(etaDate.getTime()) || etaDate <= depDate) {
+            throw Object.assign(
+              new Error('estimated_arrival must be a valid date after departure when rescheduling.'),
+              { statusCode: 400 }
+            );
+          }
+
+          const upd = await client.query(
+            `UPDATE voyages
+             SET voyage_status = 'SCHEDULED', departure = $1, estimated_arrival = $2
+             WHERE voyage_id = $3 RETURNING *`,
+            [nextDep, nextEta, voyage.voyage_id]
+          );
+          Object.assign(voyage, upd.rows[0]);
+          return voyage;
+        }
+
         await voyage.updateStatus(fields.voyage_status, client);
         if (fields.voyage_status === 'DEPARTED') {
           await client.query(
