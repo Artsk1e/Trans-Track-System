@@ -81,6 +81,7 @@ interface CapacityPanelState {
 interface AdminWaybill {
   waybill_id: string
   current_status: string
+  voyage_number?: string
 }
 
 interface VoyageCapacity {
@@ -501,9 +502,29 @@ export function DashboardPage() {
     link.click()
   }
 
-  const activeData = isAdmin ? summary.data : filteredVoyages
+  const hasActiveFilter = Boolean(departureFrom || departureTo || vesselFilter !== 'ALL' || statusFilter !== 'ALL')
+  const filteredVoyageIds = useMemo(
+    () => new Set(filteredVoyages.map((voyage) => voyage.voyage_id)),
+    [filteredVoyages]
+  )
+  const filteredVoyageNumbers = useMemo(
+    () => new Set(filteredVoyages.map((voyage) => voyage.voyage_number)),
+    [filteredVoyages]
+  )
+  const filteredAdminVoyages = useMemo(
+    () => (hasActiveFilter ? voyages.data.filter((voyage) => filteredVoyageIds.has(voyage.voyage_id)) : voyages.data),
+    [hasActiveFilter, voyages.data, filteredVoyageIds]
+  )
+  const filteredShipments = useMemo(
+    () => (hasActiveFilter
+      ? shipments.data.filter((item) => Boolean(item.voyage_number && filteredVoyageNumbers.has(item.voyage_number)))
+      : shipments.data),
+    [hasActiveFilter, shipments.data, filteredVoyageNumbers]
+  )
+
+  const activeData = filteredVoyages
   const summaryBookings = activeData.reduce((sum, voyage) => sum + numberValue(voyage.total_bookings), 0)
-  const shipmentTotal = isAdmin && !shipments.error && !shipments.loading ? shipments.data.length : summaryBookings
+  const shipmentTotal = isAdmin && !shipments.error && !shipments.loading ? filteredShipments.length : summaryBookings
   const activeVoyages = activeData.filter((voyage) =>
     ['SCHEDULED', 'BOARDING', 'DEPARTED'].includes(normalizedStatus(voyage.voyage_status))
   ).length
@@ -515,7 +536,7 @@ export function DashboardPage() {
   const totalDeckCap = activeData.reduce((sum, voyage) => sum + numberValue(voyage.total_deck_sqft), 0)
   const avgFillPct = totalDeckCap > 0 ? Math.round((totalDeckUsed / totalDeckCap) * 100) : 0
 
-  const statusDistribution = useMemo(() => getStatusDistribution(shipments.data), [shipments.data])
+  const statusDistribution = useMemo(() => getStatusDistribution(filteredShipments), [filteredShipments])
   const voyageStatusDistribution = useMemo(() => getVoyageStatusDistribution(filteredVoyages), [filteredVoyages])
   const voyageStatusTotal = voyageStatusDistribution.reduce((sum, status) => sum + status.value, 0)
   const refreshing = summary.loading || (
@@ -568,16 +589,15 @@ export function DashboardPage() {
         </div>
       </header>
 
-      {/* Unified Filter Bar (Executive) */}
-      {!isAdmin && (
-        <form
-          className="card-base mb-5 flex flex-wrap items-end gap-3 p-4"
-          aria-label="Filter shipping analytics"
-          onSubmit={(event) => {
-            event.preventDefault()
-            applyDepartureFilter()
-          }}
-        >
+      {/* Unified Filter Bar (Admin & Executive) */}
+      <form
+        className="card-base mb-5 flex flex-wrap items-end gap-3 p-4"
+        aria-label="Filter shipping analytics"
+        onSubmit={(event) => {
+          event.preventDefault()
+          applyDepartureFilter()
+        }}
+      >
           <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Quick date presets">
             {([
               ['today', 'Today'],
@@ -664,8 +684,7 @@ export function DashboardPage() {
           {invalidDateRange && (
             <p className="w-full text-sm text-error" role="alert">Departure start date must be on or before the end date.</p>
           )}
-        </form>
-      )}
+      </form>
 
       {summary.error && (
         <ErrorPanel message="Dashboard metrics are temporarily unavailable." onRetry={() => void loadPanel(summaryPath, setSummary)} />
@@ -696,7 +715,7 @@ export function DashboardPage() {
             ) : shipments.error ? (
               <ErrorPanel message="Shipment status is temporarily unavailable." onRetry={() => void loadPanel('/gate/waybills', setShipments)} />
             ) : (
-              <DonutChart data={statusDistribution} total={shipments.data.length} size={190} />
+              <DonutChart data={statusDistribution} total={filteredShipments.length} size={190} />
             )}
           </section>
 
@@ -709,11 +728,13 @@ export function DashboardPage() {
               <div className="h-44 animate-pulse rounded-lg bg-page" role="status" aria-label="Loading voyage capacity" />
             ) : voyages.error ? (
               <ErrorPanel message="Voyage capacity is temporarily unavailable." onRetry={() => void loadPanel('/master/voyages', setVoyages)} />
-            ) : voyages.data.length === 0 ? (
-              <p className="rounded-lg bg-page p-5 text-sm text-slate">No voyages are scheduled yet.</p>
+            ) : filteredAdminVoyages.length === 0 ? (
+              <p className="rounded-lg bg-page p-5 text-sm text-slate">
+                {hasActiveFilter ? 'No voyages match the selected filters.' : 'No voyages are scheduled yet.'}
+              </p>
             ) : (
               <ul className="grid grid-cols-1 gap-3">
-                {voyages.data.map((voyage) => (
+                {filteredAdminVoyages.map((voyage) => (
                   <li key={voyage.voyage_id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-page p-4">
                     <div>
                       <h3 className="font-semibold text-heading">{voyage.voyage_number}</h3>
