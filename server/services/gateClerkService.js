@@ -45,9 +45,9 @@ const GateClerkService = {
       if (!waybill) {
         throw Object.assign(new Error('Waybill not found'), { statusCode: 404 });
       }
-      // Only cargo still awaiting gate processing can check in
-      if (waybill.status_code !== 'BOOKED') {
-        throw Object.assign(new Error('Only BOOKED waybills can be checked in.'), { statusCode: 409 });
+      // Only cargo awaiting gate arrival (BOOKED or EN_ROUTE) can check in
+      if (!['BOOKED', 'EN_ROUTE'].includes(waybill.status_code)) {
+        throw Object.assign(new Error('Only BOOKED or EN_ROUTE waybills can be checked in.'), { statusCode: 409 });
       }
 
       // Single-entry gate constraint: unique waybill_id in truck_arrivals enforces 1:1
