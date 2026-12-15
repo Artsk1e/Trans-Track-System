@@ -655,45 +655,66 @@ export function FleetPage() {
             <div className="rounded-lg bg-page p-5 text-sm text-slate">No vessels found.</div>
           ) : (
             <div className="overflow-x-auto" role="region" aria-label="Vessel registry table" tabIndex={0}>
-              <table className="responsive-table w-full text-left text-sm md:min-w-[920px]">
-                <thead><tr className="border-b border-gold-line text-slate"><th scope="col" className="px-3 py-3">Vessel</th><th scope="col" className="px-3 py-3">Type</th><th scope="col" className="px-3 py-3">Deck capacity</th><th scope="col" className="px-3 py-3">Max payload</th><th scope="col" className="px-3 py-3">TEU</th><th scope="col" className="px-3 py-3">Availability</th><th scope="col" className="px-3 py-3 text-right">Action</th></tr></thead>
+              <table className="responsive-table w-full text-left text-sm md:min-w-[1120px]">
+                <thead>
+                  <tr className="border-b border-gold-line text-slate">
+                    <th scope="col" className="px-3 py-3">Vessel</th>
+                    <th scope="col" className="px-3 py-3">Type</th>
+                    <th scope="col" className="px-3 py-3">Deck capacity</th>
+                    <th scope="col" className="px-3 py-3">Max payload</th>
+                    <th scope="col" className="px-3 py-3">TEU</th>
+                    <th scope="col" className="px-3 py-3">Status</th>
+                    <th scope="col" className="px-3 py-3">Registry</th>
+                    <th scope="col" className="px-3 py-3">Availability</th>
+                    <th scope="col" className="px-3 py-3">Current Voyage</th>
+                    <th scope="col" className="px-3 py-3 text-right">Action</th>
+                  </tr>
+                </thead>
                 <tbody>{vessels.map((vessel) => {
                   const activeVoyage = ongoingVoyageByVessel.get(vessel.vessel_id)
                   const available = isVesselAvailable(vessel)
+                  const statusBadgeVariant =
+                    vessel.status === 'ACTIVE' ? 'success' : vessel.status === 'MAINTENANCE' ? 'warning' : 'default'
                   return (
                     <tr key={vessel.vessel_id} className="border-b border-gray-100 last:border-0">
                       <td data-label="Vessel" className="px-3 py-4 font-semibold text-heading">{vessel.vessel_name}</td>
                       <td data-label="Type" className="px-3 py-4 text-textPrimary">{vessel.vessel_type.replaceAll('_', ' ')}</td>
-                      <td data-label="Deck capacity" className="px-3 py-4 text-textPrimary">{numberValue(vessel.total_deck_sqft).toLocaleString('en-PH')} sqft</td>
-                      <td data-label="Max payload" className="px-3 py-4 text-textPrimary">{vessel.max_cargo_weight_tons == null ? '—' : `${optionalNumber(vessel.max_cargo_weight_tons)} MT`}</td>
-                      <td data-label="TEU" className="px-3 py-4 text-textPrimary">{optionalNumber(vessel.max_teu_capacity)}</td>
+                      <td data-label="Deck capacity" className="px-3 py-4 text-textPrimary tabular-nums">{numberValue(vessel.total_deck_sqft).toLocaleString('en-PH')} sqft</td>
+                      <td data-label="Max payload" className="px-3 py-4 text-textPrimary tabular-nums">{vessel.max_cargo_weight_tons == null ? '—' : `${optionalNumber(vessel.max_cargo_weight_tons)} MT`}</td>
+                      <td data-label="TEU" className="px-3 py-4 text-textPrimary tabular-nums">{optionalNumber(vessel.max_teu_capacity)}</td>
+                      <td data-label="Status" className="px-3 py-4">
+                        <StatusBadge variant={statusBadgeVariant}>
+                          {vessel.status === 'ACTIVE' ? 'Active' : vessel.status === 'MAINTENANCE' ? 'Maintenance' : 'Inactive'}
+                        </StatusBadge>
+                      </td>
+                      <td data-label="Registry" className="px-3 py-4">
+                        <span className={vessel.is_active ? 'font-medium text-heading' : 'text-textMuted'}>
+                          {vessel.is_active ? 'Active' : 'Inactive'}
+                        </span>
+                      </td>
                       <td data-label="Availability" className="px-3 py-4">
                         {available ? (
-                          <div className="flex flex-col items-start gap-0.5">
-                            <StatusBadge variant="success">Available</StatusBadge>
-                            <span className="text-[11px] text-textMuted">Ready to book a voyage</span>
-                          </div>
+                          <StatusBadge variant="success">Available</StatusBadge>
                         ) : activeVoyage ? (
-                          <div className="flex flex-col items-start gap-0.5">
+                          <StatusBadge variant="warning">On Voyage</StatusBadge>
+                        ) : (
+                          <StatusBadge variant="default">Unavailable</StatusBadge>
+                        )}
+                      </td>
+                      <td data-label="Current Voyage" className="px-3 py-4">
+                        {activeVoyage ? (
+                          <div className="flex flex-col items-start gap-1">
                             <StatusBadge variant={activeVoyage.voyage_status === 'DEPARTED' ? 'warning' : 'info'}>
                               {activeVoyage.voyage_status === 'DEPARTED'
-                                ? 'On Voyage · Departed'
+                                ? 'Departed'
                                 : activeVoyage.voyage_status === 'BOARDING'
-                                  ? 'On Voyage · Boarding'
-                                  : 'On Voyage · Scheduled'}
+                                  ? 'Boarding'
+                                  : 'Scheduled'}
                             </StatusBadge>
-                            <span className="text-[11px] text-textMuted">{activeVoyage.voyage_number}</span>
-                          </div>
-                        ) : vessel.status === 'MAINTENANCE' ? (
-                          <div className="flex flex-col items-start gap-0.5">
-                            <StatusBadge variant="warning">Maintenance</StatusBadge>
-                            <span className="text-[11px] text-textMuted">Not available for booking</span>
+                            <span className="font-mono text-xs text-textMuted">{activeVoyage.voyage_number}</span>
                           </div>
                         ) : (
-                          <div className="flex flex-col items-start gap-0.5">
-                            <StatusBadge variant="default">Inactive</StatusBadge>
-                            <span className="text-[11px] text-textMuted">Not available for booking</span>
-                          </div>
+                          <span className="text-xs text-textMuted">No active voyage</span>
                         )}
                       </td>
                       <td data-label="Action" className="px-3 py-4 text-right">
