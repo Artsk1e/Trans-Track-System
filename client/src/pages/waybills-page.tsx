@@ -676,13 +676,22 @@ export function WaybillsPage() {
     setStatusUpdating(true)
     setStatusError('')
     try {
-      const response = await api.patch<{ success: boolean }>(
-        `/gate/waybills/${encodeURIComponent(selected.waybill_id)}/status`,
-        { status: next.code },
-        { headers: { Authorization: `Bearer ${token}` } }
-      )
-      if (!response.data?.success) {
-        throw new Error('The server did not confirm the status update.')
+      if (next.code === 'GATE_CHECKED_IN') {
+        const response = await api.post<{ success: boolean }>('/gate/check-in', {
+          waybill_id: selected.waybill_id,
+        })
+        if (!response.data?.success) {
+          throw new Error('The server did not confirm the gate check-in.')
+        }
+      } else {
+        const response = await api.patch<{ success: boolean }>(
+          `/gate/waybills/${encodeURIComponent(selected.waybill_id)}/status`,
+          { status: next.code },
+          { headers: { Authorization: `Bearer ${token}` } }
+        )
+        if (!response.data?.success) {
+          throw new Error('The server did not confirm the status update.')
+        }
       }
 
       setNotice(`${selected.waybill_id} moved to ${next.label}.`)
